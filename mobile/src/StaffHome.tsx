@@ -355,6 +355,7 @@ export default function StaffHome({
                     </Text>
                     <Text style={s.memoTime}>
                       확인 {u.confirmations.length}명{u.confirmedByMe ? ' · 나 확인함' : ''}
+                      {u.updatedAt ? ' (수정됨)' : ''}
                     </Text>
                   </View>
                   <Pressable style={[s.doneBtn, u.confirmedByMe && { opacity: 0.45 }]} onPress={() => toggleUrgent(u)}>
@@ -381,11 +382,15 @@ export default function StaffHome({
             ))}
           </View>
 
-          <Pressable style={s.sectionRow} onPress={() => setHandoverOpen(true)}>
-            <Text style={s.sectionInRow}>인수인계 목록·관리</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="인수인계 목록·관리를 열어요"
+            style={s.sectionRow}
+            onPress={() => setHandoverOpen(true)}
+          >
+            <Text style={s.sectionInRow}>이전 근무자 인수인계</Text>
             <Ionicons name="chevron-forward" size={18} color={C.text} />
           </Pressable>
-          <Text style={s.section}>이전 근무자 인수인계</Text>
           <View style={[s.card, { padding: 14 }]}>
             {prev ? (
               <>
@@ -395,7 +400,9 @@ export default function StaffHome({
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.rowTitle}>{prev.author}</Text>
-                    <Text style={s.memoTime}>{hhmm(prev.createdAt)} 작성</Text>
+                    <Text style={s.memoTime}>
+                      {hhmm(prev.createdAt)} 작성{prev.updatedAt ? ' (수정됨)' : ''}
+                    </Text>
                   </View>
                   {now - prev.createdAt.getTime() < 12 * 3600000 && (
                     <View style={[s.tag, { backgroundColor: '#ECEAF7' }]}>

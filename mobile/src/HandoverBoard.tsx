@@ -31,8 +31,7 @@ export default function HandoverBoard({ storeId, onBack }: { storeId: number; on
     [error, setError] = useState(''),
     [loading, setLoading] = useState(true),
     [version, setVersion] = useState(0);
-  const [title, setTitle] = useState(''),
-    [related, setRelated] = useState<number | null>(null),
+  const [related, setRelated] = useState<number | null>(null),
     [tasks, setTasks] = useState<CustomTask[]>([]);
   useEffect(() => {
     customTasks.list(storeId).then(setTasks, () => {});
@@ -88,9 +87,8 @@ export default function HandoverBoard({ storeId, onBack }: { storeId: number; on
     setBusy(true);
     setError('');
     try {
-      await writeHandover(storeId, content, urgent, title, related);
+      await writeHandover(storeId, content, urgent, undefined, related);
       setContent('');
-      setTitle('');
       setRelated(null);
       refresh();
     } catch (e) {
@@ -124,51 +122,47 @@ export default function HandoverBoard({ storeId, onBack }: { storeId: number; on
         <Text style={s.hint}>
           최근 메모 20개를 보여줘요. 본인 메모는 수정할 수 있고, 작성자와 관리자는 삭제할 수 있어요.
         </Text>
-        <View style={s.card}>
-          <Text style={s.name}>새 메모</Text>
-          <TextInput
-            style={[s.input, { minHeight: 44 }]}
-            value={title}
-            onChangeText={setTitle}
-            maxLength={100}
-            placeholder="제목"
-          />
-          <Text style={s.hint}>관련 미완료 업무 (선택)</Text>
-          <ScrollView horizontal>
-            <Pressable onPress={() => setRelated(null)}>
-              <Text style={s.primary}>{related === null ? '● ' : ''}연결 없음　</Text>
+        {/* 직원은 첫 화면의 '인수인계 사항 작성'에서 쓴다. 사장님은 여기서 쓴다 */}
+        {owner && (
+          <View style={s.card}>
+            <Text style={s.name}>새 메모</Text>
+            <Text style={s.hint}>관련 미완료 업무 (선택)</Text>
+            <ScrollView horizontal>
+              <Pressable onPress={() => setRelated(null)}>
+                <Text style={s.primary}>{related === null ? '● ' : ''}연결 없음　</Text>
+              </Pressable>
+              {tasks
+                .filter((t) => t.status !== 'APPROVED')
+                .map((t) => (
+                  <Pressable key={t.id} onPress={() => setRelated(t.id)}>
+                    <Text style={s.primary}>
+                      {related === t.id ? '● ' : ''}
+                      {t.title}
+                      {'　'}
+                    </Text>
+                  </Pressable>
+                ))}
+            </ScrollView>
+            <TextInput
+              style={s.input}
+              multiline
+              maxLength={500}
+              value={content}
+              onChangeText={setContent}
+              placeholder="다음 근무자에게 남길 내용"
+            />
+            <Pressable style={s.link} onPress={() => setUrgent((v) => !v)}>
+              <Text style={s.primary}>{urgent ? '☑ 긴급 메모' : '☐ 긴급 메모'}</Text>
             </Pressable>
-            {tasks
-              .filter((t) => t.status !== 'APPROVED')
-              .map((t) => (
-                <Pressable key={t.id} onPress={() => setRelated(t.id)}>
-                  <Text style={s.primary}>
-                    {related === t.id ? '● ' : ''}
-                    {t.title}
-                    {'　'}
-                  </Text>
-                </Pressable>
-              ))}
-          </ScrollView>
-          <TextInput
-            style={s.input}
-            multiline
-            maxLength={500}
-            value={content}
-            onChangeText={setContent}
-            placeholder="다음 근무자에게 남길 내용"
-          />
-          <Pressable style={s.link} onPress={() => setUrgent((v) => !v)}>
-            <Text style={s.primary}>{urgent ? '☑ 긴급 메모' : '☐ 긴급 메모'}</Text>
-          </Pressable>
-          <Pressable
-            disabled={busy || !content.trim()}
-            style={[s.button, (busy || !content.trim()) && { opacity: 0.4 }]}
-            onPress={() => void add()}
-          >
-            <Text style={s.white}>{busy ? '등록 중…' : '등록'}</Text>
-          </Pressable>
-        </View>
+            <Pressable
+              disabled={busy || !content.trim()}
+              style={[s.button, (busy || !content.trim()) && { opacity: 0.4 }]}
+              onPress={() => void add()}
+            >
+              <Text style={s.white}>{busy ? '등록 중…' : '등록'}</Text>
+            </Pressable>
+          </View>
+        )}
         {!!error && <Text style={s.error}>{error}</Text>}
         {loading ? (
           <Text style={s.hint}>불러오는 중이에요.</Text>
@@ -195,8 +189,7 @@ function MemoCard({
   owner: boolean;
 }) {
   const [linked, setLinked] = useState(false);
-  const [editTitle, setEditTitle] = useState(h.title ?? ''),
-    [editing, setEditing] = useState(false),
+  const [editing, setEditing] = useState(false),
     [content, setContent] = useState(h.content),
     [urgent, setUrgent] = useState(h.urgent),
     [remove, setRemove] = useState(false);
@@ -224,20 +217,11 @@ function MemoCard({
       <Text style={s.name}>
         {h.author}
         {h.mine ? ' (나)' : ''} · {h.urgent ? '긴급' : '일반'}
+        {h.updatedAt && <Text style={s.hint}> (수정됨)</Text>}
       </Text>
-      <Text style={s.hint}>
-        {h.createdAt.toLocaleString('ko-KR')}
-        {h.updatedAt ? `\n수정: ${h.updatedAt.replace('T', ' ')}` : ''}
-      </Text>
+      <Text style={s.hint}>{h.createdAt.toLocaleString('ko-KR')}</Text>
       {editing ? (
         <>
-          <TextInput
-            style={[s.input, { minHeight: 44 }]}
-            value={editTitle}
-            onChangeText={setEditTitle}
-            maxLength={100}
-            placeholder="제목"
-          />
           <TextInput style={s.input} value={content} onChangeText={setContent} multiline maxLength={500} />
           <Pressable style={s.link} onPress={() => setUrgent((v) => !v)}>
             <Text style={s.primary}>{urgent ? '☑ 긴급 메모' : '☐ 긴급 메모'}</Text>
@@ -246,7 +230,7 @@ function MemoCard({
           <Pressable
             disabled={busy}
             style={s.button}
-            onPress={() => void run(() => editHandover(storeId, h, content, urgent, editTitle))}
+            onPress={() => void run(() => editHandover(storeId, h, content, urgent))}
           >
             <Text style={s.white}>수정 저장</Text>
           </Pressable>
@@ -264,18 +248,11 @@ function MemoCard({
         </>
       ) : (
         <>
-          {!!h.title && <Text style={s.name}>{h.title}</Text>}
           <Text style={s.content}>{h.content}</Text>
           {h.relatedTaskId && (
             <Pressable onPress={() => setLinked(true)}>
               <Text style={s.hint}>
-                관련 업무: {h.relatedTaskTitle} ·{' '}
-                {h.relatedTaskStatus === 'APPROVED'
-                  ? '완료'
-                  : h.relatedTaskStatus === 'SUBMITTED'
-                    ? '승인 대기'
-                    : '미완료'}{' '}
-                〉
+                관련 업무: {h.relatedTaskTitle} · {h.relatedTaskStatus === 'APPROVED' ? '완료' : '미완료'} 〉
               </Text>
             </Pressable>
           )}

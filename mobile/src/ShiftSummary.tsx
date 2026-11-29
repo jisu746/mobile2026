@@ -6,7 +6,7 @@ import { C } from './ui';
 import LinkedTasks from './LinkedTasks';
 import InventoryTab from './InventoryTab';
 import { resolveHandover } from './handover';
-type Memo = { id: number; title: string | null; content: string; author: string; revision: number };
+type Memo = { id: number; content: string; author: string; revision: number; updatedAt: string | null };
 type Summary = {
   generatedAt: string;
   tasks: { id: number; title: string; status: string; assignee: string | null }[];
@@ -100,9 +100,7 @@ export default function ShiftSummary({
             {data.tasks.map((t) => (
               <Pressable key={t.id} style={card} onPress={() => setTask(t.id)}>
                 <Text style={{ fontWeight: '700' }}>{t.title} 〉</Text>
-                <Text style={{ fontSize: 13, color: C.primary }}>
-                  {t.status === 'SUBMITTED' ? '승인 대기' : '대기'} · 담당 {t.assignee ?? '미지정'}
-                </Text>
+                <Text style={{ fontSize: 13, color: C.primary }}>대기 · 담당 {t.assignee ?? '미지정'}</Text>
               </Pressable>
             ))}
             <Text style={{ fontSize: 18, fontWeight: '700', marginTop: 24 }}>
@@ -111,7 +109,7 @@ export default function ShiftSummary({
             {!data.urgent.length && <Text style={{ marginTop: 10 }}>확인하지 않은 긴급 메모가 없어요.</Text>}
             {data.urgent.map((m) => (
               <View key={m.id} style={card}>
-                <Text style={{ fontWeight: '700' }}>{m.title || '긴급 인수인계'}</Text>
+                <Text style={{ fontWeight: '700' }}>긴급 인수인계{m.updatedAt ? ' (수정됨)' : ''}</Text>
                 <Text style={{ lineHeight: 23 }}>{m.content}</Text>
                 <Text style={{ fontSize: 12, color: '#686373' }}>작성: {m.author}</Text>
                 <Pressable
@@ -153,7 +151,7 @@ export default function ShiftSummary({
                 </Text>
                 {data.previous.items.map((m) => (
                   <View key={m.id} style={card}>
-                    <Text style={{ fontWeight: '700' }}>{m.title || '인수인계'}</Text>
+                    <Text style={{ fontWeight: '700' }}>인수인계{m.updatedAt ? ' (수정됨)' : ''}</Text>
                     <Text style={{ lineHeight: 23 }}>{m.content}</Text>
                   </View>
                 ))}

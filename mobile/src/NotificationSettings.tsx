@@ -17,7 +17,7 @@ import { errorText } from './api';
 
 type NotificationToggleKey = 'task' | 'expiry' | 'stock' | 'memo' | 'pay';
 const KINDS: { id: NotificationToggleKey; title: string; sub?: string }[] = [
-  { id: 'task', title: '업무 배정 · 승인', sub: '새 업무, 완료 승인/반려' },
+  { id: 'task', title: '업무 배정 · 완료', sub: '새 업무, 업무 완료' },
   { id: 'expiry', title: '유통기한 임박' },
   { id: 'stock', title: '재고 부족' },
   { id: 'memo', title: '인수인계 메모', sub: '매장의 인수인계 메모' },

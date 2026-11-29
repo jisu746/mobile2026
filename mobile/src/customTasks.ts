@@ -4,15 +4,12 @@ export type CustomTask = {
   title: string;
   description: string;
   urgent: boolean;
-  status: 'PENDING' | 'SUBMITTED' | 'APPROVED';
+  status: 'PENDING' | 'APPROVED'; // APPROVED = 완료
   assignedMemberId: number | null;
   assignee: string | null;
   reporter: string | null;
   reportedAt: string | null;
   reportNote: string | null;
-  reviewer: string | null;
-  reviewedAt: string | null;
-  reviewNote: string | null;
   revision: number;
   canReport: boolean;
   createdAt: string;
@@ -27,14 +24,7 @@ function target(storeId: number, task: CustomTask) {
     throw new Error('업무를 새로고침해 주세요.');
   return `${base(storeId)}/${task.id}`;
 }
-export const taskStatus = (task: CustomTask) =>
-  task.status === 'APPROVED'
-    ? '완료'
-    : task.status === 'SUBMITTED'
-      ? '승인 대기'
-      : task.reviewNote
-        ? '반려 · 재보고 필요'
-        : '대기';
+export const taskStatus = (task: CustomTask) => (task.status === 'APPROVED' ? '완료' : '대기');
 export const customTasks = {
   edit: (storeId: number, task: CustomTask, input: { title: string; description: string; urgent: boolean }) =>
     api<CustomTask>('PUT', target(storeId, task), { revision: task.revision, ...input }),
@@ -65,14 +55,6 @@ export const customTasks = {
     api<CustomTask>('PUT', `${target(storeId, task)}/assignee`, { revision: task.revision, assignedMemberId }),
   report: (storeId: number, task: CustomTask, note: string) =>
     api<CustomTask>('POST', `${target(storeId, task)}/report`, { revision: task.revision, note: note.trim() }),
-  review: (storeId: number, task: CustomTask, approve: boolean, note: string) => {
-    if (!approve && !note.trim()) throw new Error('반려 사유를 입력해 주세요.');
-    return api<CustomTask>('POST', `${target(storeId, task)}/review`, {
-      revision: task.revision,
-      approve,
-      note: note.trim(),
-    });
-  },
   remove: (storeId: number, task: CustomTask) =>
     api<void>('DELETE', target(storeId, task), { revision: task.revision }),
 };

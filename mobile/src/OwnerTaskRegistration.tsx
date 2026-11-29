@@ -136,9 +136,7 @@ export default function OwnerTaskRegistration({ storeId, onBack, onEntriesChange
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-        <Text style={s.description}>
-          등록한 업무를 직원과 공유해요. 직원이 완료 보고하면 사장님이 승인하거나 반려할 수 있어요.
-        </Text>
+        <Text style={s.description}>등록한 업무를 직원과 공유해요. 직원이 완료하면 바로 완료 처리돼요.</Text>
         {!!legacy.length && (
           <View style={s.form}>
             <Text style={s.description}>이 기기에만 저장된 업무 {legacy.length}건이 있어요.</Text>

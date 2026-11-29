@@ -36,15 +36,14 @@ class StoreTaskWorkflowTest {
         assertEquals(9L,controller.create(owner,3L,input("key")).id());verify(tasks,never()).save(any());verifyNoInteractions(notifier);
         task.archive();assertThrows(ApiException.class,()->controller.create(owner,3L,input("key")));
     }
-    @Test void assignedStaffReportThenOwnerApproves(){
-        var submitted=controller.report(staff,3L,9L,new StoreTaskController.Report(0L,"정리 완료"));assertEquals("SUBMITTED",submitted.status());assertEquals("crew2",submitted.reporter());assertFalse(submitted.canReport());
-        var approved=controller.review(owner,3L,9L,new StoreTaskController.Review(1L,true,"확인"));assertEquals("APPROVED",approved.status());assertEquals("owner",approved.reviewer());assertEquals(2,approved.revision());
+    @Test void assignedStaffReportCompletesTaskImmediately(){
+        var done=controller.report(staff,3L,9L,new StoreTaskController.Report(0L,"정리 완료"));assertEquals("APPROVED",done.status());assertEquals("crew2",done.reporter());assertFalse(done.canReport());assertEquals(1,done.revision());
+        verify(notifier).targeted(eq(store),eq(Role.OWNER),eq(staff),eq("task"),eq("좌석 정리 완료"),eq("crew2 완료"),eq(9L));
     }
-    @Test void rejectionRequiresReasonAndAllowsNewReport(){
-        controller.report(staff,3L,9L,new StoreTaskController.Report(0L,"완료"));
-        assertThrows(ApiException.class,()->controller.review(owner,3L,9L,new StoreTaskController.Review(1L,false," ")));
-        var rejected=controller.review(owner,3L,9L,new StoreTaskController.Review(1L,false,"다시 닦아주세요"));assertEquals("PENDING",rejected.status());assertEquals("다시 닦아주세요",rejected.reviewNote());
-        var resubmitted=controller.report(staff,3L,9L,new StoreTaskController.Report(2L,"다시 완료"));assertEquals("SUBMITTED",resubmitted.status());assertNull(resubmitted.reviewer());
+    @Test void oldSubmittedTaskCountsAsCompleted() throws Exception {
+        var field=StoreTask.class.getDeclaredField("status");field.setAccessible(true);field.set(task,"SUBMITTED");
+        assertEquals("APPROVED",task.getStatus());
+        assertThrows(ApiException.class,()->controller.report(staff,3L,9L,new StoreTaskController.Report(0L,"")));
     }
     @Test void otherEmployeeAndOwnerCannotReport(){
         assertThrows(ApiException.class,()->controller.report(other,3L,9L,new StoreTaskController.Report(0L,"완료")));
@@ -52,26 +51,17 @@ class StoreTaskWorkflowTest {
         assertEquals("PENDING",task.getStatus());
     }
     @Test void unassignedTaskCanBeReportedByApprovedStaff(){
-        task.assign(null);var result=controller.report(other,3L,9L,new StoreTaskController.Report(1L,"완료"));assertEquals("SUBMITTED",result.status());
+        task.assign(null);var result=controller.report(other,3L,9L,new StoreTaskController.Report(1L,"완료"));assertEquals("APPROVED",result.status());
     }
-    @Test void staleRevisionCannotReviewNewSubmission(){
-        controller.report(staff,3L,9L,new StoreTaskController.Report(0L,"완료"));
-        controller.review(owner,3L,9L,new StoreTaskController.Review(1L,false,"다시"));
-        controller.report(staff,3L,9L,new StoreTaskController.Report(2L,"다시 완료"));
-        assertThrows(ApiException.class,()->controller.review(owner,3L,9L,new StoreTaskController.Review(1L,true,"")));
-        assertEquals("SUBMITTED",task.getStatus());
-    }
-    @Test void illegalStatesCannotBeReassignedApprovedOrReported(){
-        assertThrows(ApiException.class,()->controller.review(owner,3L,9L,new StoreTaskController.Review(0L,true,"")));
+    @Test void completedTaskCannotBeReassignedOrCompletedAgain(){
         controller.report(staff,3L,9L,new StoreTaskController.Report(0L,""));
         assertThrows(ApiException.class,()->controller.assign(owner,3L,9L,new StoreTaskController.Assign(1L,null)));
         assertThrows(ApiException.class,()->controller.report(staff,3L,9L,new StoreTaskController.Report(1L,"")));
     }
-    @Test void nonOwnerCannotCreateAssignReviewOrDelete(){
+    @Test void nonOwnerCannotCreateAssignOrDelete(){
         when(access.requireOwner(staff,3L)).thenThrow(new ApiException(HttpStatus.FORBIDDEN,"권한 없음"));
         assertThrows(ApiException.class,()->controller.create(staff,3L,input("key")));
         assertThrows(ApiException.class,()->controller.assign(staff,3L,9L,new StoreTaskController.Assign(0L,null)));
-        assertThrows(ApiException.class,()->controller.review(staff,3L,9L,new StoreTaskController.Review(0L,true,"")));
         assertThrows(ApiException.class,()->controller.remove(staff,3L,9L,new StoreTaskController.Revision(0L)));
         verifyNoInteractions(tasks);
     }
@@ -91,10 +81,9 @@ class StoreTaskWorkflowTest {
         for(String title:new String[]{null," ","x".repeat(101)})assertThrows(ApiException.class,()->controller.create(owner,3L,new StoreTaskController.Create("key",title,"",false,null)));
         verify(tasks,never()).save(any());
     }
-    @Test void longTaskTitlesAndReviewNotesFitNotificationColumns(){
+    @Test void longTaskTitlesFitNotificationColumns(){
         controller.create(owner,3L,new StoreTaskController.Create("key","x".repeat(100),"",false,null));
         controller.report(staff,3L,9L,new StoreTaskController.Report(0L,""));
-        controller.review(owner,3L,9L,new StoreTaskController.Review(1L,false,"r".repeat(500)));
         var title=org.mockito.ArgumentCaptor.forClass(String.class);var sub=org.mockito.ArgumentCaptor.forClass(String.class);
         verify(notifier,atLeastOnce()).targeted(any(),any(),any(),anyString(),title.capture(),sub.capture(),anyLong());
         assertTrue(title.getAllValues().stream().allMatch(s->s.length()<=100));assertTrue(sub.getAllValues().stream().allMatch(s->s.length()<=200));

@@ -85,6 +85,7 @@ export default function InventoryTab({
     );
   }, [store]);
   const [alertsOnly, setAlertsOnly] = useState(false);
+  const [alertTab, setAlertTab] = useState<'discard' | 'order' | 'soon'>('discard');
   useEffect(() => {
     if (!alertsOnly) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -183,11 +184,7 @@ export default function InventoryTab({
   const imminent = all.filter((p) => status(p, alertSettings).imminent).length;
   const query = q.trim().toLowerCase();
   const list = all
-    .filter(
-      (p) =>
-        (category === null || (p.category || '미분류') === category) &&
-        (!alertsOnly || status(p, alertSettings).low || status(p, alertSettings).imminent),
-    )
+    .filter((p) => category === null || (p.category || '미분류') === category)
     .filter(
       (p) =>
         (!focused || p.barcode === focused) &&
@@ -224,6 +221,79 @@ export default function InventoryTab({
       const bDays = daysLeft(b.expiry) ?? Number.POSITIVE_INFINITY;
       return a.stock - b.stock || aDays - bDays || a.name.localeCompare(b.name, 'ko');
     });
+
+  const orderButton = (p: Product) => (
+    <Pressable
+      disabled={isOwner === null}
+      style={[s.btn, s.btnFill]}
+      onPress={() => (isOwner ? Linking.openURL(ORDER_URL).catch(fail) : void sendOrderRequest(p.barcode))}
+    >
+      <Text style={s.btnFillText}>{isOwner === false ? '발주 요청' : '발주'}</Text>
+    </Pressable>
+  );
+  const orderMessage = (p: Product) =>
+    orderNotice?.barcode === p.barcode && (
+      <Text style={[s.orderNotice, orderNotice.failed && { color: '#D93025' }]}>{orderNotice.text}</Text>
+    );
+  const discardPanel = (p: Product) => (
+    <View style={s.panel}>
+      <Text style={s.label}>폐기 사항</Text>
+      <View style={s.input}>
+        <Text style={s.readonly}>{p.name}</Text>
+      </View>
+      <Text style={[s.label, { marginTop: 16 }]}>폐기 수량</Text>
+      <Text style={s.note}>
+        유통기한이 지난 묶음의 남은 수량만 폐기해요. 날짜를 모르는 재고와 아직 유통기한이 남은 묶음은 유지돼요.
+      </Text>
+      <Text style={s.note}>아래 버튼으로 유통기한이 지난 묶음을 한 번에 폐기할 수 있어요.</Text>
+      <Pressable style={s.panelBtn} onPress={() => save(discardExpired(store, p.barcode))}>
+        <Text style={s.panelBtnText}>폐기 사항 확인 완료</Text>
+      </Pressable>
+    </View>
+  );
+
+  // 발주·폐기 관리 창: 처리할 일별 탭으로 보여준다. 급한 상품이 위에 온다
+  const byExpiry = (a: Product, b: Product) => (daysLeft(a.expiry) ?? 0) - (daysLeft(b.expiry) ?? 0);
+  const sections = [
+    {
+      kind: 'discard' as const,
+      title: '폐기 필요',
+      empty: '폐기할 상품이 없어요',
+      items: all.filter((p) => status(p, alertSettings).expired).sort(byExpiry),
+    },
+    {
+      kind: 'order' as const,
+      title: '발주 필요',
+      empty: '발주가 필요한 상품이 없어요',
+      items: all.filter((p) => status(p, alertSettings).low).sort((a, b) => a.stock - b.stock),
+    },
+    {
+      kind: 'soon' as const,
+      title: '유통기한 임박',
+      empty: '유통기한이 임박한 상품이 없어요',
+      items: all.filter((p) => status(p, alertSettings).imminent).sort(byExpiry),
+    },
+  ];
+  const section = sections.find((x) => x.kind === alertTab) ?? sections[0];
+
+  // 상품 사진, 이름, 상태 표시
+  const summary = (p: Product) => (
+    <>
+      <ProductPhotoButton storeId={store} product={p} onPress={() => setPhotoTarget(p)} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.name} numberOfLines={1}>
+          {p.name}
+        </Text>
+        <View style={s.tags}>
+          {status(p, alertSettings).tags.map((t) => (
+            <View key={t.label} style={[s.tag, { backgroundColor: t.bg }]}>
+              <Text style={[s.tagText, { color: t.fg }]}>{t.label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    </>
+  );
 
   return (
     <>
@@ -265,7 +335,7 @@ export default function InventoryTab({
               <Ionicons name="arrow-back" size={24} color={C.text} />
             </Pressable>
           )}
-          <Text style={[s.title, { flex: 1 }]}>{alertsOnly ? '발주·유통기한 알림' : '재고 및 발주'}</Text>
+          <Text style={[s.title, { flex: 1 }]}>{alertsOnly ? '발주·폐기 관리' : '재고 및 발주'}</Text>
           <Pressable onPress={onBell} hitSlop={8}>
             <NotificationBell storeId={store} />
           </Pressable>
@@ -274,240 +344,246 @@ export default function InventoryTab({
           </Pressable>
         </View>
 
-        {!alertsOnly && (
-          <Pressable
-            style={s.hero}
-            onPress={() => {
-              setAlertsOnly(true);
-              setFilter('all');
-              setCategory(null);
-              setQ('');
-              setFocused(undefined);
-              scroll.current?.scrollTo({ y: 0, animated: true });
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={s.heroLabel}>발주 관리 현황</Text>
-              <Text style={s.heroText}>
-                발주 필요 {needOrder}건 · 유통기한 D-{alertSettings.expirationAlertDays} 이내 {imminent}건
-              </Text>
-              <Text style={s.heroHint}>
-                상품별 기준 우선 · 미설정 상품은 {alertSettings.lowStockThresholdCount}개 이하
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#fff" />
-          </Pressable>
-        )}
-
-        {alertsOnly && (
-          <View style={{ paddingVertical: 14, gap: 10 }}>
-            <Text>
-              발주 필요 {needOrder}건 · 유통기한 임박 {imminent}건
-            </Text>
-            <Text>확인이 필요한 상품만 모았어요.</Text>
-          </View>
-        )}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8, paddingVertical: 12 }}
-        >
-          {[
-            null,
-            ...Array.from(new Set([...categoryNames, ...all.map((p) => p.category || '미분류')])).sort((a, b) =>
-              a.localeCompare(b, 'ko'),
-            ),
-          ].map((value) => (
-            <Pressable
-              key={value ?? 'all'}
-              accessibilityRole="button"
-              accessibilityState={{ selected: category === value }}
-              onPress={() => setCategory(value)}
-              style={{
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-                borderRadius: 20,
-                backgroundColor: category === value ? C.primary : '#F1F0F5',
-              }}
-            >
-              <Text style={{ color: category === value ? 'white' : C.primary }}>{value ?? '전체 카테고리'}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {isOwner && (
-          <Pressable onPress={() => setCategoryManager(true)} style={{ paddingVertical: 8, alignSelf: 'flex-end' }}>
-            <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700' }}>＋ 카테고리 추가·관리</Text>
-          </Pressable>
-        )}
-        <View style={s.search}>
-          <Ionicons name="search" size={18} color="#999" />
-          <TextInput
-            style={s.searchInput}
-            value={q}
-            onChangeText={setQ}
-            placeholder="상품명·바코드·규격 검색"
-            placeholderTextColor="#999"
-          />
-        </View>
-
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingVertical: 10 }}>
-          {(
-            [
-              ['all', '전체'],
-              ['low', '재고 부족'],
-              ['expiry', '유통기한'],
-            ] as const
-          ).map(([id, label]) => (
-            <Pressable key={id} onPress={() => setFilter(id)}>
-              <Text style={{ color: C.primary, fontWeight: filter === id ? '700' : '400' }}>{label}</Text>
-            </Pressable>
-          ))}
-          <Pressable onPress={() => setTools({ mode: 'history' })}>
-            <Text style={{ color: C.primary }}>입출고·이력·발주 관리 〉</Text>
-          </Pressable>
-        </View>
-        <Pressable onPress={() => setStocktake(true)} style={{ paddingVertical: 12 }}>
-          <Text style={{ color: C.primary, fontWeight: '700' }}>여러 상품 한 번에 실사 〉</Text>
-        </Pressable>
-        {!!focused && (
-          <View style={{ paddingVertical: 12, gap: 8 }}>
-            <Text style={{ color: C.primary, fontWeight: '700' }}>알림 대상 상품</Text>
-            <Pressable
-              onPress={() => {
-                setFocused(undefined);
-                setQ('');
-              }}
-            >
-              <Text style={{ color: C.primary }}>전체 상품 보기</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {!!error && <Text style={[s.empty, { color: '#D93025', paddingVertical: 12 }]}>{error}</Text>}
-        {products === null && !error && <Text style={s.empty}>불러오는 중이에요</Text>}
-        {products !== null && !list.length && (
-          <Text style={s.empty}>
-            {focused
-              ? '알림 대상 상품을 찾을 수 없어요. 전체 상품 보기를 눌러 확인해 주세요.'
-              : q
-                ? '검색 결과가 없어요'
-                : filter !== 'all' || category !== null || alertsOnly
-                  ? '선택한 조건에 해당하는 상품이 없어요'
-                  : '등록된 상품이 없어요'}
-          </Text>
-        )}
-
-        {list.map((p) => {
-          const st = status(p, alertSettings);
-          const isOpen = open?.barcode === p.barcode;
-          return (
-            <View key={p.barcode} style={s.item} onLayout={(e) => (tops.current[p.barcode] = e.nativeEvent.layout.y)}>
-              <View style={[s.card, isOpen && s.cardHot]}>
-                <View style={s.top}>
-                  <ProductPhotoButton storeId={store} product={p} onPress={() => setPhotoTarget(p)} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={s.name} numberOfLines={1}>
-                      {p.name}
+        {alertsOnly ? (
+          <>
+            {!!error && <Text style={[s.empty, { color: '#D93025', paddingVertical: 12 }]}>{error}</Text>}
+            {products === null && !error && <Text style={s.empty}>불러오는 중이에요</Text>}
+            <View style={s.alertTabs} accessibilityRole="tablist">
+              {sections.map((x) => {
+                const active = x.kind === section.kind;
+                return (
+                  <Pressable
+                    key={x.kind}
+                    accessibilityRole="tab"
+                    aria-selected={active}
+                    style={[s.alertTab, active && s.alertTabActive]}
+                    onPress={() => setAlertTab(x.kind)}
+                  >
+                    <Text style={[s.alertTabText, active && s.alertTabTextActive]}>
+                      {x.title} {x.items.length}
                     </Text>
-                    <View style={s.tags}>
-                      {st.tags.map((t) => (
-                        <View key={t.label} style={[s.tag, { backgroundColor: t.bg }]}>
-                          <Text style={[s.tagText, { color: t.fg }]}>{t.label}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                  {isOwner && (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${p.name} 삭제`}
-                      hitSlop={6}
-                      onPress={() => {
-                        setDeleteError('');
-                        setDeleteTarget(p);
-                      }}
-                      style={{
-                        width: 40,
-                        height: 40,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        alignSelf: 'flex-start',
-                      }}
-                    >
-                      <Ionicons name="trash-outline" size={21} color="#8B839A" />
+                  </Pressable>
+                );
+              })}
+            </View>
+            {products !== null && !section.items.length && <Text style={s.empty}>{section.empty}</Text>}
+            {section.items.map((p) => (
+              <View key={section.kind + p.barcode} style={s.item}>
+                <View style={s.card}>
+                  <View style={s.top}>{summary(p)}</View>
+                  {section.kind === 'order' && (
+                    <>
+                      <View style={s.btns}>{orderButton(p)}</View>
+                      {orderMessage(p)}
+                    </>
+                  )}
+                  {section.kind === 'discard' && (
+                    <Pressable style={s.discard} onPress={() => toggle(p, 'discard')}>
+                      <Text style={s.discardText}>폐기 사항 확인</Text>
                     </Pressable>
                   )}
                 </View>
-                <View style={s.btns}>
-                  <Pressable style={[s.btn, s.btnLine]} onPress={() => toggle(p, 'edit')}>
-                    <Text style={s.btnLineText}>수정</Text>
-                  </Pressable>
-                  <Pressable
-                    disabled={isOwner === null}
-                    style={[s.btn, s.btnFill]}
-                    onPress={() =>
-                      isOwner ? Linking.openURL(ORDER_URL).catch(fail) : void sendOrderRequest(p.barcode)
-                    }
-                  >
-                    <Text style={s.btnFillText}>{isOwner === false ? '발주 요청' : '발주'}</Text>
-                  </Pressable>
-                </View>
-                {orderNotice?.barcode === p.barcode && (
-                  <Text style={[s.orderNotice, orderNotice.failed && { color: '#D93025' }]}>{orderNotice.text}</Text>
-                )}
-                <Pressable onPress={() => setTools({ barcode: p.barcode, mode: 'details' })}></Pressable>
-                {st.expired && (
-                  <Pressable style={s.discard} onPress={() => toggle(p, 'discard')}>
-                    <Text style={s.discardText}>폐기 사항 확인</Text>
-                  </Pressable>
-                )}
+                {section.kind === 'discard' &&
+                  open?.barcode === p.barcode &&
+                  open.mode === 'discard' &&
+                  discardPanel(p)}
               </View>
+            ))}
+          </>
+        ) : (
+          <>
+            <Pressable
+              style={s.hero}
+              onPress={() => {
+                setAlertsOnly(true);
+                setAlertTab((sections.find((x) => x.items.length) ?? sections[0]).kind);
+                setFilter('all');
+                setCategory(null);
+                setQ('');
+                setFocused(undefined);
+                scroll.current?.scrollTo({ y: 0, animated: true });
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={s.heroLabel}>재고 관리 현황</Text>
+                <Text style={s.heroText}>
+                  폐기 필요 {sections[0].items.length}건 · 발주 필요 {needOrder}건{'\n'}유통기한 D-
+                  {alertSettings.expirationAlertDays} 이내 {imminent}건
+                </Text>
 
-              {isOpen && open.mode === 'edit' && (
-                <View style={s.panel}>
-                  <Text style={s.label}>상품명</Text>
-                  <TextInput style={s.input} value={editName} onChangeText={setEditName} />
-                  <Text style={[s.label, { marginTop: 16 }]}>재고 수량</Text>
-                  <Stepper value={editStock} onChange={setEditStock} big min={0} />
-                  <Pressable
-                    disabled={!editName.trim()}
-                    style={[s.panelBtn, !editName.trim() && { opacity: 0.4 }]}
-                    onPress={() =>
-                      save(
-                        updateProduct(store, p.barcode, {
-                          name: editName.trim(),
-                          stock: editStock,
-                          expectedStock: p.stock,
-                        }),
-                      )
-                    }
-                  >
-                    <Text style={s.panelBtnText}>수정 완료</Text>
-                  </Pressable>
-                </View>
-              )}
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#fff" />
+            </Pressable>
 
-              {isOpen && open.mode === 'discard' && (
-                <View style={s.panel}>
-                  <Text style={s.label}>폐기 사항</Text>
-                  <View style={s.input}>
-                    <Text style={s.readonly}>{p.name}</Text>
-                  </View>
-                  <Text style={[s.label, { marginTop: 16 }]}>폐기 수량</Text>
-                  <Text style={s.note}>
-                    유통기한이 지난 묶음의 남은 수량만 폐기해요. 날짜를 모르는 재고와 아직 유통기한이 남은 묶음은
-                    유지돼요.
-                  </Text>
-                  <Text style={s.note}>아래 버튼으로 유통기한이 지난 묶음을 한 번에 폐기할 수 있어요.</Text>
-                  <Pressable style={s.panelBtn} onPress={() => save(discardExpired(store, p.barcode))}>
-                    <Text style={s.panelBtnText}>폐기 사항 확인 완료</Text>
-                  </Pressable>
-                </View>
-              )}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, paddingVertical: 12 }}
+            >
+              {[
+                null,
+                ...Array.from(new Set([...categoryNames, ...all.map((p) => p.category || '미분류')])).sort((a, b) =>
+                  a.localeCompare(b, 'ko'),
+                ),
+              ].map((value) => (
+                <Pressable
+                  key={value ?? 'all'}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: category === value }}
+                  onPress={() => setCategory(value)}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    borderRadius: 20,
+                    backgroundColor: category === value ? C.primary : '#F1F0F5',
+                  }}
+                >
+                  <Text style={{ color: category === value ? 'white' : C.primary }}>{value ?? '전체 카테고리'}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            {isOwner && (
+              <Pressable onPress={() => setCategoryManager(true)} style={{ paddingVertical: 8, alignSelf: 'flex-end' }}>
+                <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700' }}>＋ 카테고리 추가·관리</Text>
+              </Pressable>
+            )}
+            <View style={s.search}>
+              <Ionicons name="search" size={18} color="#999" />
+              <TextInput
+                style={s.searchInput}
+                value={q}
+                onChangeText={setQ}
+                placeholder="상품명·바코드·규격 검색"
+                placeholderTextColor="#999"
+              />
             </View>
-          );
-        })}
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingVertical: 10 }}>
+              {(
+                [
+                  ['all', '전체'],
+                  ['low', '재고 부족'],
+                  ['expiry', '유통기한'],
+                ] as const
+              ).map(([id, label]) => (
+                <Pressable key={id} onPress={() => setFilter(id)}>
+                  <Text style={{ color: C.primary, fontWeight: filter === id ? '700' : '400' }}>{label}</Text>
+                </Pressable>
+              ))}
+              <Pressable onPress={() => setTools({ mode: 'history' })}>
+                <Text style={{ color: C.primary }}>입출고·이력·발주 관리 〉</Text>
+              </Pressable>
+            </View>
+            <Pressable onPress={() => setStocktake(true)} style={{ paddingVertical: 12 }}>
+              <Text style={{ color: C.primary, fontWeight: '700' }}>여러 상품 한 번에 실사 〉</Text>
+            </Pressable>
+            {!!focused && (
+              <View style={{ paddingVertical: 12, gap: 8 }}>
+                <Text style={{ color: C.primary, fontWeight: '700' }}>알림 대상 상품</Text>
+                <Pressable
+                  onPress={() => {
+                    setFocused(undefined);
+                    setQ('');
+                  }}
+                >
+                  <Text style={{ color: C.primary }}>전체 상품 보기</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {!!error && <Text style={[s.empty, { color: '#D93025', paddingVertical: 12 }]}>{error}</Text>}
+            {products === null && !error && <Text style={s.empty}>불러오는 중이에요</Text>}
+            {products !== null && !list.length && (
+              <Text style={s.empty}>
+                {focused
+                  ? '알림 대상 상품을 찾을 수 없어요. 전체 상품 보기를 눌러 확인해 주세요.'
+                  : q
+                    ? '검색 결과가 없어요'
+                    : filter !== 'all' || category !== null
+                      ? '선택한 조건에 해당하는 상품이 없어요'
+                      : '등록된 상품이 없어요'}
+              </Text>
+            )}
+
+            {list.map((p) => {
+              const st = status(p, alertSettings);
+              const isOpen = open?.barcode === p.barcode;
+              return (
+                <View
+                  key={p.barcode}
+                  style={s.item}
+                  onLayout={(e) => (tops.current[p.barcode] = e.nativeEvent.layout.y)}
+                >
+                  <View style={[s.card, isOpen && s.cardHot]}>
+                    <View style={s.top}>
+                      {summary(p)}
+                      {isOwner && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`${p.name} 삭제`}
+                          hitSlop={6}
+                          onPress={() => {
+                            setDeleteError('');
+                            setDeleteTarget(p);
+                          }}
+                          style={{
+                            width: 40,
+                            height: 40,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            alignSelf: 'flex-start',
+                          }}
+                        >
+                          <Ionicons name="trash-outline" size={21} color="#8B839A" />
+                        </Pressable>
+                      )}
+                    </View>
+                    <View style={s.btns}>
+                      <Pressable style={[s.btn, s.btnLine]} onPress={() => toggle(p, 'edit')}>
+                        <Text style={s.btnLineText}>수정</Text>
+                      </Pressable>
+                      {orderButton(p)}
+                    </View>
+                    {orderMessage(p)}
+                    <Pressable onPress={() => setTools({ barcode: p.barcode, mode: 'details' })}></Pressable>
+                    {st.expired && (
+                      <Pressable style={s.discard} onPress={() => toggle(p, 'discard')}>
+                        <Text style={s.discardText}>폐기 사항 확인</Text>
+                      </Pressable>
+                    )}
+                  </View>
+
+                  {isOpen && open.mode === 'edit' && (
+                    <View style={s.panel}>
+                      <Text style={s.label}>상품명</Text>
+                      <TextInput style={s.input} value={editName} onChangeText={setEditName} />
+                      <Text style={[s.label, { marginTop: 16 }]}>재고 수량</Text>
+                      <Stepper value={editStock} onChange={setEditStock} big min={0} />
+                      <Pressable
+                        disabled={!editName.trim()}
+                        style={[s.panelBtn, !editName.trim() && { opacity: 0.4 }]}
+                        onPress={() =>
+                          save(
+                            updateProduct(store, p.barcode, {
+                              name: editName.trim(),
+                              stock: editStock,
+                              expectedStock: p.stock,
+                            }),
+                          )
+                        }
+                      >
+                        <Text style={s.panelBtnText}>수정 완료</Text>
+                      </Pressable>
+                    </View>
+                  )}
+
+                  {isOpen && open.mode === 'discard' && discardPanel(p)}
+                </View>
+              );
+            })}
+          </>
+        )}
       </ScrollView>
       {tools && (
         <InventoryTools
@@ -672,6 +748,25 @@ const s = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   tag: { borderRadius: 4, paddingHorizontal: 6, paddingVertical: 4 },
   tagText: { fontSize: 10, fontWeight: '700' },
+  alertTabs: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E4E2EC',
+    marginTop: 8,
+    marginBottom: 14,
+  },
+  alertTab: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    marginBottom: -1,
+  },
+  alertTabActive: { borderBottomColor: C.primary },
+  alertTabText: { fontSize: 13, color: '#686373' },
+  alertTabTextActive: { color: C.primary, fontWeight: '700' },
   orderNotice: { fontSize: 13, lineHeight: 20, color: C.primary, textAlign: 'center', marginTop: 8 },
   btns: { flexDirection: 'row', gap: 8, marginTop: 14 },
   btn: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

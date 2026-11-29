@@ -51,18 +51,12 @@ export default function CustomTaskCard({
         </View>
       </View>
       {!!task.description && <Text style={s.text}>{task.description}</Text>}
-      <Text style={s.text}>담당: {task.assignee ?? '미지정 · 직원 누구나 보고 가능'}</Text>
+      <Text style={s.text}>담당: {task.assignee ?? '미지정 · 직원 누구나 완료 가능'}</Text>
       <Text style={s.status}>{taskStatus(task)}</Text>
-      {!!task.reporter && (
+      {task.status === 'APPROVED' && !!task.reporter && (
         <Text style={s.text}>
-          보고: {task.reporter} · {task.reportedAt?.replace('T', ' ')}
+          완료: {task.reporter} · {task.reportedAt?.replace('T', ' ')}
           {task.reportNote ? `\n${task.reportNote}` : ''}
-        </Text>
-      )}
-      {!!task.reviewNote && <Text style={s.text}>최근 검토: {task.reviewNote}</Text>}
-      {!!task.reviewer && (
-        <Text style={s.text}>
-          검토자: {task.reviewer} · {task.reviewedAt?.replace('T', ' ')}
         </Text>
       )}
       {owner && task.status === 'PENDING' && (
@@ -110,7 +104,7 @@ export default function CustomTaskCard({
           </View>
         </>
       )}
-      {((owner && task.status === 'SUBMITTED') || (!owner && task.canReport)) && (
+      {!owner && task.canReport && (
         <>
           <TextInput
             style={s.input}
@@ -118,34 +112,15 @@ export default function CustomTaskCard({
             onChangeText={setNote}
             maxLength={500}
             multiline
-            placeholder={owner ? '검토 내용 (반려 시 필수)' : '완료 보고 내용 (선택)'}
+            placeholder="완료 메모 (선택)"
           />
-          {owner ? (
-            <View style={s.choices}>
-              <Pressable
-                disabled={busy}
-                style={s.button}
-                onPress={() => void run(() => customTasks.review(storeId, task, true, note))}
-              >
-                <Text style={s.white}>승인</Text>
-              </Pressable>
-              <Pressable
-                disabled={busy}
-                style={s.choice}
-                onPress={() => void run(() => customTasks.review(storeId, task, false, note))}
-              >
-                <Text style={s.choiceText}>반려</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable
-              disabled={busy}
-              style={s.button}
-              onPress={() => void run(() => customTasks.report(storeId, task, note))}
-            >
-              <Text style={s.white}>{busy ? '보고 중…' : '완료 보고'}</Text>
-            </Pressable>
-          )}
+          <Pressable
+            disabled={busy}
+            style={s.button}
+            onPress={() => void run(() => customTasks.report(storeId, task, note))}
+          >
+            <Text style={s.white}>{busy ? '처리 중…' : '업무 완료'}</Text>
+          </Pressable>
         </>
       )}
       {owner &&

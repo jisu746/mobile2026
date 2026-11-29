@@ -18,9 +18,6 @@ public class StoreTask {
     @ManyToOne(fetch=FetchType.LAZY) private Account reportedBy;
     private LocalDateTime reportedAt;
     @Column(length=500) private String reportNote;
-    @ManyToOne(fetch=FetchType.LAZY) private Account reviewedBy;
-    private LocalDateTime reviewedAt;
-    @Column(length=500) private String reviewNote;
     private long revision;
     private boolean archived;
     protected StoreTask() {}
@@ -30,14 +27,13 @@ public class StoreTask {
     public Long getId(){return id;} public Store getStore(){return store;}
     public String getTitle(){return title;} public String getDescription(){return description;}
     public boolean isUrgent(){return urgent;} public Account getAssignedTo(){return assignedTo;}
-    public String getStatus(){return status;} public boolean isArchived(){return archived;}
+    // 예전 승인 대기 업무는 완료로 본다
+    public String getStatus(){return "SUBMITTED".equals(status)?"APPROVED":status;} public boolean isArchived(){return archived;}
     public long getRevision(){return revision;} public Account getReportedBy(){return reportedBy;}
     public LocalDateTime getReportedAt(){return reportedAt;} public String getReportNote(){return reportNote;}
-    public Account getReviewedBy(){return reviewedBy;} public LocalDateTime getReviewedAt(){return reviewedAt;}
-    public String getReviewNote(){return reviewNote;} public LocalDateTime getCreatedAt(){return createdAt;}
+    public LocalDateTime getCreatedAt(){return createdAt;}
     public void assign(Account person){assignedTo=person;revision++;}
     public void edit(String title,String description,boolean urgent){this.title=title;this.description=description;this.urgent=urgent;revision++;}
-    public void report(Account person,String note){status="SUBMITTED";reportedBy=person;reportedAt=LocalDateTime.now().withNano(0);reportNote=note;reviewedBy=null;reviewedAt=null;revision++;}
-    public void review(Account owner,boolean approved,String note){status=approved?"APPROVED":"PENDING";reviewedBy=owner;reviewedAt=LocalDateTime.now().withNano(0);reviewNote=note;revision++;}
+    public void report(Account person,String note){status="APPROVED";reportedBy=person;reportedAt=LocalDateTime.now().withNano(0);reportNote=note;revision++;}
     public void archive(){archived=true;revision++;}
 }
