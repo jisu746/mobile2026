@@ -274,7 +274,7 @@ function Dashboard({
         {staff.map((p, i) => (
           <View key={i} style={[s.card, s.staff]}>
             <View style={s.staffAvatar}>
-              <Ionicons name="person-outline" size={24} color={C.primary} />
+              <Text style={s.staffInitial}>{p.name.slice(0, 1)}</Text>
             </View>
             <View>
               <Text style={s.todoTitle}>{p.name}</Text>
@@ -300,7 +300,9 @@ function Dashboard({
                   {!staff.length && <Text>현재 근무 중인 직원이 없어요.</Text>}
                   {staff.map((p, i) => (
                     <View key={i} style={[s.card, s.staff]}>
-                      <Ionicons name="person-outline" size={24} color={C.primary} />
+                      <View style={s.staffAvatar}>
+                        <Text style={s.staffInitial}>{p.name.slice(0, 1)}</Text>
+                      </View>
                       <View>
                         <Text style={s.todoTitle}>{p.name}</Text>
                         <Text style={s.todoSub}>{hhmm(p.clockIn)} 출근</Text>

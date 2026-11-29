@@ -1,8 +1,4 @@
-## ⚠️ pull 받은 뒤 DB 한 번 수정해야 함
-
-급여 자동 계산 설정이 저장 안 되던 버그 고침. `pull`만으로는 기존 DB가 안 고쳐짐.
-
-서버를 한 번이라도 켠 적 있으면 MySQL에서 아래를 **한 번만** 실행하면 됨. 데이터는 유지됨 (중요한 데이터 있으면 먼저 백업). DB를 새로 만드는 경우는 필요 없음.
+##pull 받은 뒤 DB 한 번 수정해야 함
 
 ```sql
 USE smartstore;
@@ -155,31 +151,6 @@ npx expo start --web
 
 설치용 APK 와 네이티브 빌드(`npm run android`)는 [mobile/BUILDING.md](mobile/BUILDING.md) 를 참고하세요.
 
-## 파일 구조
-
-```text
-mobile2026/
-├─ mobile/                React Native(Expo) 앱: 화면과 서버 호출
-│  ├─ App.tsx             로그인 상태와 화면 전환
-│  ├─ src/                화면(.tsx)과 서버 연동·계산(.ts)
-│  └─ assets/             아이콘, 글꼴
-├─ backend/               Spring Boot API 서버
-│  ├─ docs/               배포, 급여 계산 문서
-│  └─ src/main/java/com/storemate/backend/
-│     ├─ web/             요청을 받는 곳(Controller)과 업무 처리
-│     ├─ repo/            DB 조회·저장 인터페이스
-│     └─ domain/          DB 테이블 엔티티
-└─ readme.md
-```
-
-앱에서 자주 쓰는 공용 파일입니다.
-
-| 파일 | 역할 |
-|---|---|
-| `src/api.ts` | 서버 호출 공통 통로, 오류 문구 변환(`errorText`) |
-| `src/ui.tsx` | 색상과 공용 컴포넌트 |
-| `src/font.tsx` | 글꼴이 적용된 `Text`, `TextInput` |
-| `src/work.ts` | 출퇴근·근무 기록, 날짜·시간·금액 표기 |
 
 ## 개발 설정
 
@@ -211,28 +182,9 @@ gradlew.bat test
 - 서버 테스트는 메모리 DB 를 사용하므로 MySQL 데이터에 영향이 없습니다.
 - 앱에는 자동 화면 테스트가 없습니다. 바꾼 화면은 직접 실행해서 확인합니다.
 
-## 작업 방법 (Git)
-
-1. `main` 이 기준입니다. 시작하기 전에 `git switch main` → `git pull`
-2. 기능마다 새 브랜치를 만듭니다. 예: `feature/owner-alerts`, `fix/clock-in`
-3. 작업이 끝나면 푸시하고 PR 을 올립니다. `main` 에 바로 푸시하지 않습니다.
-4. 병합한 브랜치는 삭제하고, 다음 작업은 최신 `main` 에서 새로 시작합니다.
-5. 충돌이 나면 한쪽 파일을 통째로 덮어쓰지 말고 양쪽 기능을 모두 확인합니다. 어려우면 팀에 알립니다.
-6. GitHub 웹의 파일 업로드와 zip 업로드는 사용하지 않습니다. 파일 위치가 틀어지거나 일부가 빠질 수 있습니다.
-7. 처음 한 번, 내 PC 의 git 이름과 이메일이 본인 것인지 확인합니다.
-
-## 배포 전
-
-- 개발용 스위치를 모두 `false` 로 변경
-- DB 접속 정보를 환경 변수로 분리 ([DEPLOYMENT.md](backend/docs/DEPLOYMENT.md))
-- 서버 CORS 가 모든 주소를 허용 중이므로(`WebConfig`) 앱 주소만 허용하도록 제한
-- 테스트 계정과 테스트 데이터 정리
-
 ## 화면 기준
-
 - 360 × 800 (Android)
 
 ## 테스트 계정
-
 계정은 각자의 MySQL 데이터에 따라 다릅니다. 새 DB 에서는 회원가입과 매장 등록부터 진행합니다.
 기존에 쓰던 팀 테스트 계정은 `owner1`, `staff1`, `owner2`, `staff2` 입니다.

@@ -173,7 +173,11 @@ export default function Profile({
           accessibilityRole="image"
           accessibilityLabel={owner ? '사장님 프로필' : '직원 프로필'}
         >
-          <Ionicons name={owner ? 'briefcase-outline' : 'person-outline'} size={28} color={C.primary} />
+          {owner ? (
+            <Ionicons name="briefcase-outline" size={28} color={C.primary} />
+          ) : (
+            <Text style={{ fontSize: 22, fontWeight: '700', color: C.primary }}>{acc.name.slice(0, 1)}</Text>
+          )}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.name}>{acc.name}</Text>
@@ -187,7 +191,8 @@ export default function Profile({
 
       {!beforeClockIn && (
         <>
-          <Pressable style={[s.card, s.storeCard]} onPress={() => setSwitching(!switching)}>
+          {/* 직원은 지금 근무 매장을 보여주기만 한다. 매장 변경은 화면 상단의 매장 이름에서 한다 */}
+          <Pressable disabled={!owner} style={[s.card, s.storeCard]} onPress={() => setSwitching(!switching)}>
             {owner ? (
               <Image
                 source={require('../assets/storemate-store-icon.png')}
@@ -204,7 +209,7 @@ export default function Profile({
                 {owner ? '사장님' : `직원${me.joinedAt ? ` · ${dot(me.joinedAt)} 입사` : ''}`}
               </Text>
             </View>
-            <Ionicons name={switching ? 'chevron-up' : 'chevron-down'} size={20} color="#5E5C6B" />
+            {owner && <Ionicons name={switching ? 'chevron-up' : 'chevron-down'} size={20} color="#5E5C6B" />}
           </Pressable>
 
           {switching && (
