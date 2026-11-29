@@ -97,11 +97,19 @@ export default function ProductPhotoCapture({
     setBusy(true);
     setError('');
     try {
-      const picture = await camera.current.takePictureAsync({ base64: true, quality: 0.35, exif: false });
+      // imageType 은 웹 전용. 웹 기본값인 png 는 quality 가 적용되지 않는다
+      const picture = await camera.current.takePictureAsync({
+        base64: true,
+        quality: 0.35,
+        exif: false,
+        imageType: 'jpg',
+      });
       if (!picture?.base64) throw Error('사진을 촬영하지 못했어요. 다시 시도해주세요.');
-      if (picture.base64.length > 5600000) throw Error('사진 용량이 커요. 카메라 해상도를 낮춰 다시 촬영해주세요.');
+      // 웹 촬영 결과에는 data:...;base64, 머리말이 붙는다
+      const base64 = picture.base64.slice(picture.base64.indexOf(',') + 1);
+      if (base64.length > 5600000) throw Error('사진 용량이 커요. 카메라 해상도를 낮춰 다시 촬영해주세요.');
       requestKey.current = 'photo-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-      setPhoto({ uri: picture.uri, base64: picture.base64 });
+      setPhoto({ uri: picture.uri, base64 });
     } catch (e) {
       setError(errorText(e, '촬영하지 못했어요.'));
     } finally {

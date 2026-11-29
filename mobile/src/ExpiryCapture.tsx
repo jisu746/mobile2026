@@ -40,12 +40,19 @@ export default function ExpiryCapture({
             ? '촬영 인식 서버 연결이 필요해요. 상품명을 직접 입력해주세요.'
             : '촬영 인식 서버 연결이 필요해요. 유통기한을 직접 입력해주세요.',
         );
-      const picture = await camera.current.takePictureAsync({ base64: true, quality: 0.6, exif: false });
+      // imageType 은 웹 전용. 웹 기본값인 png 는 quality 가 적용되지 않는다
+      const picture = await camera.current.takePictureAsync({
+        base64: true,
+        quality: 0.6,
+        exif: false,
+        imageType: 'jpg',
+      });
       if (!picture?.base64) throw new Error('사진을 촬영하지 못했어요.');
       const result = await api<{ candidates: string[]; recognizedText?: string }>(
         'POST',
         `/api/stores/${storeId}/expiry-ocr`,
-        { imageBase64: picture.base64 },
+        // 웹 촬영 결과에는 data:...;base64, 머리말이 붙는다
+        { imageBase64: picture.base64.slice(picture.base64.indexOf(',') + 1) },
       );
       setDates(
         productText
