@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Image, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Text } from './font';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
+import { useCopy } from './useCopy';
 import QRCode from 'react-native-qrcode-svg';
 import { C, Field } from './ui';
 import type { WorkPartSetting } from './storeSetupRepository';
@@ -63,6 +63,7 @@ export default function StoreSetup({ step, onStep, onBack, onCreate, onDone }: P
   const [code, setCode] = useState(''); // 서버가 발급한 초대 코드 (등록 전에는 비어 있다)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { result: copied, copy } = useCopy(code);
 
   const ok =
     step === 1
@@ -320,10 +321,15 @@ export default function StoreSetup({ step, onStep, onBack, onCreate, onDone }: P
                 <QRCode value={code} size={174} quietZone={12} color="#1C1B22" backgroundColor="#fff" />
               </View>
               <Text style={s.codeLabel}>초대 코드</Text>
-              <Pressable style={s.codeRow} onPress={() => Clipboard.setStringAsync(code)}>
+              <Pressable accessibilityLabel="초대 코드 복사" style={s.codeRow} onPress={() => void copy()}>
                 <Text style={s.code}>{code}</Text>
-                <Ionicons name="copy-outline" size={16} color={C.primary} />
+                <Ionicons name={copied === 'done' ? 'checkmark' : 'copy-outline'} size={16} color={C.primary} />
               </Pressable>
+              {!!copied && (
+                <Text style={s.codeLabel}>
+                  {copied === 'done' ? '초대 코드를 복사했어요' : '복사하지 못했어요. 코드를 직접 입력해 주세요'}
+                </Text>
+              )}
             </View>
 
             <View style={s.actions}>

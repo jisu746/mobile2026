@@ -2,10 +2,10 @@ import QrSaveButton from './QrSaveButton';
 import EmployeeContact from './EmployeeContact';
 // 사장님 직원 참여 요청 및 직원 관리 화면 (서버 연동)
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './font';
 import { Ionicons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
+import { useCopy } from './useCopy';
 import QRCode from 'react-native-qrcode-svg';
 import { C } from './ui';
 import { serverOwnerStaffRepository } from './ownerStaffRepository';
@@ -520,6 +520,8 @@ function RequestCard({
 
 function InviteCard({ code, storeName }: { code: string; storeName: string }) {
   const [showQr, setShowQr] = useState(false);
+  const { result: copied, copy } = useCopy(code);
+  const copyIcon = copied === 'done' ? 'checkmark' : 'copy-outline';
   return (
     <>
       <View style={s.inviteCard}>
@@ -531,15 +533,9 @@ function InviteCard({ code, storeName }: { code: string; storeName: string }) {
           <Text style={s.codeText} numberOfLines={1} adjustsFontSizeToFit>
             {code}
           </Text>
-          <Pressable
-            style={s.copyButton}
-            onPress={async () => {
-              await Clipboard.setStringAsync(code);
-              Alert.alert('복사 완료', '초대 코드를 복사했어요.');
-            }}
-          >
-            <Ionicons name="copy-outline" size={15} color="#fff" />
-            <Text style={s.copyText}>복사</Text>
+          <Pressable accessibilityRole="button" style={s.copyButton} onPress={() => void copy()}>
+            <Ionicons name={copyIcon} size={15} color="#fff" />
+            <Text style={s.copyText}>{copied === 'done' ? '복사됨' : copied === 'failed' ? '복사 실패' : '복사'}</Text>
           </Pressable>
         </View>
         <Pressable style={s.qrRow} onPress={() => setShowQr(true)}>
@@ -572,16 +568,15 @@ function InviteCard({ code, storeName }: { code: string; storeName: string }) {
               <Text style={s.qrCodeLabel}>초대 코드</Text>
               <View style={s.qrCodeRow}>
                 <Text style={s.qrCodeText}>{code}</Text>
-                <Pressable
-                  onPress={async () => {
-                    await Clipboard.setStringAsync(code);
-                    Alert.alert('복사 완료', '초대 코드를 복사했어요.');
-                  }}
-                  hitSlop={8}
-                >
-                  <Ionicons name="copy-outline" size={17} color={C.primary} />
+                <Pressable accessibilityLabel="초대 코드 복사" onPress={() => void copy()} hitSlop={8}>
+                  <Ionicons name={copyIcon} size={17} color={C.primary} />
                 </Pressable>
               </View>
+              {!!copied && (
+                <Text style={s.qrCodeLabel}>
+                  {copied === 'done' ? '초대 코드를 복사했어요' : '복사하지 못했어요. 코드를 직접 입력해 주세요'}
+                </Text>
+              )}
             </View>
             <QrSaveButton code={code} />
             <Pressable

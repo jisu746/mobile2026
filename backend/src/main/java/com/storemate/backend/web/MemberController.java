@@ -76,7 +76,7 @@ public class MemberController {
     public Dto.MeView me(@RequestAttribute(AuthInterceptor.ACCOUNT) Account account, @PathVariable Long storeId) {
         StoreMember m = access.requireApproved(account, storeId);
         var rate = wages.resolve(m, LocalDate.now());
-        return new Dto.MeView(rate.defaultRate() ? null : rate.amount(), m.getRequestedAt().toLocalDate().toString());
+        return new Dto.MeView(rate.defaultRate() ? null : rate.amount(), m.getRequestedAt().toLocalDate().toString(), m.getWorkPart());
     }
 
     // 내 근무 일정 (month = yyyy-MM)

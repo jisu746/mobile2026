@@ -80,7 +80,7 @@ public final class Dto {
 
     // ---- 직원 시급·근무 일정 (사장님이 정하고 직원 화면이 읽는다) ----
     // hourlyWage 가 null 이면 사장님이 아직 정하지 않은 것. date 는 yyyy-MM-dd, 시각은 HH:mm
-    public record MeView(Integer hourlyWage, String joinedAt) {
+    public record MeView(Integer hourlyWage, String joinedAt, String workPart) {
     }
 
     public record StaffView(Long memberId, String name, Integer hourlyWage, String username, String workPart, String requestedAt) {

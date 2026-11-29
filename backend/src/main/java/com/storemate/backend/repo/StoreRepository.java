@@ -10,6 +10,4 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
     Optional<Store> findByInviteCode(String inviteCode);
 
     boolean existsByInviteCode(String inviteCode);
-
-    Optional<Store> findFirstByOrderByIdDesc();
 }

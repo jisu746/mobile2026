@@ -7,6 +7,7 @@ import { lookupStore, Store } from './auth';
 import Scanner from './Scanner';
 import { Button, C, Field } from './ui';
 import { errorText } from './api';
+import { myWorkPartLabel } from './work';
 
 type Step = 1 | 2 | 3 | 4;
 type Result = 'approved' | 'pending' | 'rejected';
@@ -19,6 +20,7 @@ type Props = {
   onJoin: (code: string) => Promise<void>; // 서버에 참여 요청
   onPoll: () => Promise<Result>; // 사장님 승인 결과 확인
   pending?: Store; // 앱을 다시 켰을 때 이미 보내 둔 요청
+  approvedStoreId?: number; // 승인된 뒤 선택된 매장
 };
 
 const CODE_RE = /^[A-Z]{3}-\d{4}$/;
@@ -29,7 +31,8 @@ const stamp = () => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-export default function StaffJoin({ step, onStep, onBack, onDone, onJoin, onPoll, pending }: Props) {
+export default function StaffJoin({ step, onStep, onBack, onDone, onJoin, onPoll, pending, approvedStoreId }: Props) {
+  const [workPart, setWorkPart] = useState('확인 중…');
   const [code, setCode] = useState('');
   const [method, setMethod] = useState<'QR 스캔' | '코드 입력'>('QR 스캔');
   const [requestedAt, setRequestedAt] = useState('');
@@ -55,6 +58,19 @@ export default function StaffJoin({ step, onStep, onBack, onDone, onJoin, onPoll
       onStep(1);
     }
   };
+
+  useEffect(() => {
+    if (step !== 4 || !approvedStoreId) return;
+    let alive = true;
+    setWorkPart('확인 중…');
+    myWorkPartLabel(approvedStoreId).then(
+      (label) => alive && setWorkPart(label),
+      () => alive && setWorkPart('확인하지 못했어요'),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [step, approvedStoreId]);
 
   // 승인 대기 화면에서는 3초마다 승인 결과를 확인한다
   useEffect(() => {
@@ -87,7 +103,6 @@ export default function StaffJoin({ step, onStep, onBack, onDone, onJoin, onPoll
       <Scanner
         key={scanKey}
         title="매장 QR 스캔"
-        manualEntry="text"
         onClose={onBack}
         onScan={(c) => {
           setCode(c);
@@ -190,7 +205,7 @@ export default function StaffJoin({ step, onStep, onBack, onDone, onJoin, onPoll
           <View style={s.table}>
             <Row label="매장" value={storeName} />
             <Row label="요청 방식" value={requestedAt ? `${method} · ${requestedAt}` : '요청을 보냈어요'} line />
-            <Row label="근무 파트" value={step === 3 ? '승인 시 배정' : '오후 파트 (17:00~22:00)'} line />
+            <Row label="근무 파트" value={step === 3 ? '승인 시 배정' : workPart} line />
           </View>
 
           {step === 4 && (

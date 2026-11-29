@@ -194,6 +194,7 @@ export default function App() {
               onJoin={joinStore}
               onPoll={pollJoin}
               pending={account?.pending}
+              approvedStoreId={store.id}
               onDone={() => setScreen('shome')}
             />
           )}

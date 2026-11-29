@@ -2,6 +2,7 @@ import { clockInLocation } from './location';
 // 출근·퇴근·근무 기록 서버 연동과 시간·금액 표기 도우미
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { getStoreSetupSettings } from './storeSetupRepository';
 
 // 출퇴근과 근무 기록은 서버에 저장한다. 시각은 서버가 준 yyyy-MM-ddTHH:mm:ss 문자열을 Date 로 바꿔 쓴다.
 export type Session = {
@@ -34,6 +35,20 @@ const getMe = (storeId: number): Promise<Me> =>
     wageSet: r.hourlyWage != null,
     joinedAt: dateOnly(r.joinedAt),
   }));
+
+// 사장님이 배정한 내 근무 파트를 "오후 파트 (14:00~20:00)" 모양으로 돌려준다
+export async function myWorkPartLabel(storeId: number) {
+  const { workPart } = await api<{ workPart: string | null }>('GET', `/api/stores/${storeId}/me`);
+  if (!workPart) return '배정 전';
+  const shortName = (v: string) => v.replace(/\s*파트$/, '').trim();
+  const label = `${shortName(workPart)} 파트`;
+  // 시간은 매장 설정에서 찾는다. 설정에 없거나 불러오지 못하면 이름만 보여준다
+  const part = await getStoreSetupSettings(storeId).then(
+    (settings) => settings?.workParts.find((p) => shortName(p.name) === shortName(workPart)),
+    () => undefined,
+  );
+  return part ? `${label} (${part.start}~${part.end})` : label;
+}
 
 // 내 시급과 입사일. 불러오기 전이나 실패했을 때는 기본 시급을 쓴다
 export function useMe(storeId: number) {

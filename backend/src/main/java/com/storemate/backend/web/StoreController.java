@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
 import java.util.List;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api")
@@ -22,23 +21,19 @@ public class StoreController {
     private final boolean autoApprove;
     private final ProductSeeder seeder;
     private final Notifier notifier;
-    private final boolean anyQr;
 
     public StoreController(StoreRepository stores, StoreMemberRepository members, ProductSeeder seeder, Notifier notifier,
-                           @Value("${storemate.dev.auto-approve:false}") boolean autoApprove,
-                           @Value("${storemate.dev.any-qr:false}") boolean anyQr) {
+                           @Value("${storemate.dev.auto-approve:false}") boolean autoApprove) {
         this.stores = stores;
         this.members = members;
         this.autoApprove = autoApprove;
         this.seeder = seeder;
         this.notifier = notifier;
-        this.anyQr = anyQr;
     }
 
-    // 초대 코드로 매장을 찾는다. 개발용 any-qr 일 때는 없는 코드도 가장 최근에 만든 매장으로 본다
+    // 초대 코드(매장 QR 에 담긴 값)로 매장을 찾는다
     private Store byCode(String code) {
         return stores.findByInviteCode(code == null ? "" : code.trim().toUpperCase())
-                .or(() -> anyQr ? stores.findFirstByOrderByIdDesc() : Optional.empty())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "초대 코드에 해당하는 매장이 없어요"));
     }
 
