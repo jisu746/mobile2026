@@ -181,12 +181,10 @@ export default function InventoryTools({
       <OrderReceiving
         storeId={storeId}
         planId={receiving}
-        canSubmit={owner}
         onClose={() => {
           setReceiving(null);
           setVersion((v) => v + 1);
         }}
-        onChange={onChange}
       />
     );
   return (
@@ -203,7 +201,7 @@ export default function InventoryTools({
                 ['outbound', '출고'],
                 ['adjustment', '실사 조정'],
                 ['history', '변동 이력'],
-                ...(owner ? [['orders', '발주·입고 계획']] : []),
+                ...(owner ? [['orders', '발주 계획']] : []),
               ] as [Mode, string][]
             ).map(([id, label]) => (
               <Pressable
@@ -393,8 +391,8 @@ export default function InventoryTools({
           {mode === 'orders' && (
             <>
               <Text style={{ ...note, marginTop: 12 }}>
-                규칙 기반 추천 = 목표 재고 − 현재 재고. 목표 미설정 시 최소 기준의 3배를 사용해요. 계획 저장은 실제
-                주문·입고와 다르며 재고는 바뀌지 않아요.
+                규칙 기반 추천 = 목표 재고 − 현재 재고. 목표 미설정 시 최소 기준의 3배를 사용해요. 계획을 저장해도
+                업체에 주문이 나가지 않고 재고는 바뀌지 않아요.
               </Text>
               {rows.map((r) => (
                 <View key={r.barcode} style={card}>
@@ -438,7 +436,7 @@ export default function InventoryTools({
                     계획 #{p.id} · {p.actor} · {orderStatus(p.status)}
                   </Text>
                   <Pressable onPress={() => setReceiving(p.id)}>
-                    <Text style={action}>발주 상태·입고 확인 〉</Text>
+                    <Text style={action}>발주 상태 확인 〉</Text>
                   </Pressable>
                   <Text style={note}>
                     {p.createdAt.replace('T', ' ')}
