@@ -288,7 +288,7 @@ function TimePicker({
 
 const ITEM_HEIGHT = 40;
 
-function Column({
+export function Column({
   unit,
   items,
   selected,
@@ -379,3 +379,6 @@ const s = StyleSheet.create({
   sheetCancel: { fontSize: 14, color: C.text },
   sheetDoneText: { fontSize: 14, fontWeight: '700', color: '#fff' },
 });
+
+// 다른 선택 창(날짜)에서도 같은 모양을 쓴다
+export const pickerStyles = s;

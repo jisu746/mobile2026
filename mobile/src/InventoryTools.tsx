@@ -1,4 +1,5 @@
 import OrderReceiving, { orderStatus } from './OrderReceiving';
+import DateField, { parseDate } from './DateField';
 import { CategoryChoices } from './CategoryManager';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
@@ -346,10 +347,34 @@ export default function InventoryTools({
           {mode === 'history' && (
             <>
               <Text style={{ ...note, marginTop: 14 }}>상품·기간별 변동 이력 (50개씩, 최대 1년)</Text>
-              <TextInput style={input} value={from} onChangeText={setFrom} placeholder="시작 YYYY-MM-DD" />
-              <TextInput style={input} value={to} onChangeText={setTo} placeholder="종료 YYYY-MM-DD" />
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 8 }}>
+                <DateField
+                  label="시작"
+                  value={from}
+                  onChange={(v) => {
+                    setFrom(v);
+                    setError('');
+                  }}
+                />
+                <Text style={{ lineHeight: 44, color: '#686373' }}>~</Text>
+                <DateField
+                  label="종료"
+                  value={to}
+                  onChange={(v) => {
+                    setTo(v);
+                    setError('');
+                  }}
+                />
+              </View>
               <Pressable
                 onPress={() => {
+                  const start = parseDate(from),
+                    end = parseDate(to);
+                  if (!start || !end) return setError('날짜를 YYYY-MM-DD 로 입력해주세요.');
+                  if (start > end) return setError('시작 날짜가 종료 날짜보다 늦어요.');
+                  setError('');
+                  setFrom(start);
+                  setTo(end);
                   setPage(0);
                   setVersion((v) => v + 1);
                 }}

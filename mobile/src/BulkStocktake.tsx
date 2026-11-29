@@ -68,8 +68,7 @@ export default function BulkStocktake({
           contentContainerStyle={{ padding: 18, paddingBottom: 40, gap: 14 }}
         >
           <Text style={{ fontSize: 13, lineHeight: 22 }}>
-            직접 센 수량을 입력해요. 빈칸은 건너뛰고, 0은 재고 없음으로 처리해요. 재고를 늘리면 날짜 미확인 묶음에
-            추가하고, 줄이면 유통기한 빠른 묶음부터 차감해요.
+            직접 센 수량 입력
           </Text>
           {!!error && <Text style={{ color: '#B3261E', lineHeight: 22 }}>{error}</Text>}
           {!preview ? (
@@ -98,7 +97,7 @@ export default function BulkStocktake({
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontWeight: '700' }}>{p.name}</Text>
                     <Text style={{ fontSize: 12, color: '#686373' }}>
-                      기록상 {p.stock}개 · {p.category || '미분류'}
+                      기록 {p.stock}개 · {p.category || '미분류'}
                     </Text>
                   </View>
                   <TextInput
