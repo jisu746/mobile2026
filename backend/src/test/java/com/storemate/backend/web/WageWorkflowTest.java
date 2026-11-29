@@ -29,7 +29,7 @@ class WageWorkflowTest {
         when(sessions.save(any())).thenAnswer(a->{saved[0]=a.getArgument(0);return saved[0];});
         when(sessions.findFirstByAccountAndStoreAndClockOutIsNull(staff,store)).thenAnswer(a->Optional.ofNullable(saved[0]));
         work=new WorkController(access,sessions,notifier,false,wages);
-        controller=new MemberController(access,members,mock(WorkShiftRepository.class),sessions,wages);
+        controller=new MemberController(access,members,mock(WorkShiftRepository.class),sessions,wages,mock(com.storemate.backend.repo.EmploymentContractRepository.class));
     }
     @Test void clockInPersistsRateAndRepeatedCallKeepsSnapshot(){
         work.clockIn(staff,3L,new Dto.ClockInRequest("ABC-1234"));

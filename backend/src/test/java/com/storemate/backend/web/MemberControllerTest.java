@@ -29,7 +29,7 @@ class MemberControllerTest {
         member = new StoreMember(employee, store, Role.STAFF, MemberStatus.APPROVED);
         when(members.findById(8L)).thenReturn(Optional.of(member));
         when(wages.resolve(any(), any())).thenReturn(new WageService.Rate(10320, true));
-        controller = new MemberController(access, members, shifts, sessions, wages);
+        controller = new MemberController(access, members, shifts, sessions, wages, mock(EmploymentContractRepository.class));
     }
 
     @Test void savesTrimmedPartAndReturnsIt() {

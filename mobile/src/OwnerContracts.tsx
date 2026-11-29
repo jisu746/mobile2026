@@ -1,14 +1,20 @@
+// 사장님의 근로계약서 관리: 직원 목록 → 계약서 확인·등록·교체·삭제
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFonts } from 'expo-font';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './font';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from './ui';
-import { demoOwnerStaffRepository } from './ownerStaffRepository';
-import type { StaffPerson } from './ownerStaffRepository';
-import { contractRepository } from './contractRepository';
-import type { EmploymentContract } from './contractRepository';
+import {
+  Contract,
+  contractImage,
+  deleteStaffContract,
+  getStaffContract,
+  listStaffContracts,
+  saveStaffContract,
+  StaffContract,
+} from './contracts';
 import { errorText } from './api';
 
 type Props = { storeId: number; onBack: () => void };
@@ -20,50 +26,76 @@ const dateLabel = (date: string) => {
 
 export default function OwnerContracts({ storeId, onBack }: Props) {
   const [fontsLoaded] = useFonts({ NotoSansKR: require('../assets/NotoSansKR-VF.ttf') });
-  const [employees, setEmployees] = useState<StaffPerson[]>([]);
-  const [employee, setEmployee] = useState<StaffPerson | null>(null);
-  const [contract, setContract] = useState<EmploymentContract | null>(null);
+  const [employees, setEmployees] = useState<StaffContract[]>([]);
+  const [employee, setEmployee] = useState<StaffContract | null>(null);
+  const [contract, setContract] = useState<Contract | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [page, setPage] = useState<Page>('list');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const filtered = useMemo(
     () =>
-      employees.filter((person) => `${person.name} ${person.email}`.toLowerCase().includes(query.trim().toLowerCase())),
+      employees.filter((person) =>
+        `${person.name} ${person.username}`.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
     [employees, query],
   );
 
+  // 목록으로 돌아올 때마다 등록 여부를 새로 받는다
   useEffect(() => {
-    demoOwnerStaffRepository
-      .getEmployees(storeId)
-      .then(setEmployees, (error) =>
-        Alert.alert('직원 목록을 불러오지 못했어요', errorText(error, '잠시 후 다시 시도해 주세요.')),
+    if (page !== 'list') return;
+    let active = true;
+    setError('');
+    listStaffContracts(storeId)
+      .then(
+        (list) => {
+          if (active) setEmployees(list);
+        },
+        (e) => {
+          if (active) setError(errorText(e, '직원 목록을 불러오지 못했어요'));
+        },
       )
-      .finally(() => setLoading(false));
-  }, [storeId]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [storeId, page]);
 
-  const openEmployee = async (person: StaffPerson) => {
+  // 늦게 도착한 응답이 다른 직원의 화면에 섞이지 않게 한다
+  const opening = useRef(0);
+  const openEmployee = async (person: StaffContract) => {
+    const request = ++opening.current;
     setEmployee(person);
-    try {
-      setContract(await contractRepository.get(storeId, person.id));
-    } catch (error) {
-      Alert.alert('근로계약서를 불러오지 못했어요', errorText(error, '저장된 계약서를 읽지 못했어요.'));
-      setContract(null);
-    }
+    setContract(null);
+    setError('');
+    setDetailLoading(true);
     setPage('detail');
+    try {
+      const found = await getStaffContract(storeId, person.memberId);
+      if (opening.current === request) setContract(found);
+    } catch (e) {
+      if (opening.current === request) setError(errorText(e, '근로계약서를 불러오지 못했어요'));
+    } finally {
+      if (opening.current === request) setDetailLoading(false);
+    }
   };
 
   const savePhoto = async (photoUri: string) => {
     if (!employee) return;
-    const saved: EmploymentContract = {
-      employeeId: employee.id,
-      employeeName: employee.name,
-      photoUri,
-      capturedAt: new Date().toISOString(),
-    };
-    await contractRepository.save(storeId, saved);
-    setContract(saved);
+    setContract(await saveStaffContract(storeId, employee.memberId, photoUri));
+    setError('');
     setPage('detail');
+  };
+
+  const remove = async () => {
+    if (!employee) return;
+    await deleteStaffContract(storeId, employee.memberId);
+    setContract(null);
+    setError('');
   };
 
   if (!fontsLoaded) return <View style={s.root} />;
@@ -72,10 +104,15 @@ export default function OwnerContracts({ storeId, onBack }: Props) {
   if (page === 'detail' && employee)
     return (
       <ContractDetail
+        key={employee.memberId}
         employee={employee}
         contract={contract}
+        loading={detailLoading}
+        error={error}
         onBack={() => setPage('list')}
+        onRetry={() => void openEmployee(employee)}
         onRegister={() => setPage('camera')}
+        onDelete={remove}
       />
     );
 
@@ -103,12 +140,13 @@ export default function OwnerContracts({ storeId, onBack }: Props) {
             <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="직원 검색" style={s.searchInput} />
           </View>
         )}
+        {!!error && <Text style={s.errorText}>{error}</Text>}
         {loading && <Text style={s.empty}>직원 목록을 불러오는 중이에요</Text>}
         {!loading &&
           filtered.map((person) => (
-            <EmployeeCard key={person.id} person={person} onPress={() => void openEmployee(person)} />
+            <EmployeeCard key={person.memberId} person={person} onPress={() => void openEmployee(person)} />
           ))}
-        {!loading && !filtered.length && (
+        {!loading && !error && !filtered.length && (
           <Text style={s.empty}>{query ? '검색 결과가 없어요' : '등록된 직원이 없어요'}</Text>
         )}
       </ScrollView>
@@ -116,7 +154,8 @@ export default function OwnerContracts({ storeId, onBack }: Props) {
   );
 }
 
-function EmployeeCard({ person, onPress }: { person: StaffPerson; onPress: () => void }) {
+function EmployeeCard({ person, onPress }: { person: StaffContract; onPress: () => void }) {
+  const part = person.workPart ? (person.workPart.endsWith('파트') ? person.workPart : `${person.workPart} 파트`) : '';
   return (
     <Pressable style={s.employeeCard} onPress={onPress}>
       <View style={s.avatar}>
@@ -124,9 +163,16 @@ function EmployeeCard({ person, onPress }: { person: StaffPerson; onPress: () =>
       </View>
       <View style={s.employeeInfo}>
         <Text style={s.employeeName}>{person.name}</Text>
+        {/* 같은 이름의 직원을 구분할 수 있게 아이디를 함께 보여준다 */}
+        <Text style={s.employeeSub}>
+          {person.username}
+          {part ? ` · ${part}` : ''}
+        </Text>
       </View>
-      <View style={s.partBadge}>
-        <Text style={s.partText}>{person.part} 파트</Text>
+      <View style={[s.partBadge, !!person.registeredAt && s.registeredBadge]}>
+        <Text style={[s.partText, !!person.registeredAt && s.registeredText]}>
+          {person.registeredAt ? '등록됨' : '미등록'}
+        </Text>
       </View>
     </Pressable>
   );
@@ -135,42 +181,113 @@ function EmployeeCard({ person, onPress }: { person: StaffPerson; onPress: () =>
 function ContractDetail({
   employee,
   contract,
+  loading,
+  error,
   onBack,
+  onRetry,
   onRegister,
+  onDelete,
 }: {
-  employee: StaffPerson;
-  contract: EmploymentContract | null;
+  employee: StaffContract;
+  contract: Contract | null;
+  loading: boolean;
+  error: string;
   onBack: () => void;
+  onRetry: () => void;
   onRegister: () => void;
+  onDelete: () => Promise<void>;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const confirmDelete = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await onDelete();
+      setConfirming(false);
+    } catch (e) {
+      setDeleteError(errorText(e, '삭제하지 못했어요'));
+    } finally {
+      setDeleting(false);
+    }
+  };
   return (
     <View style={s.root}>
       <Header onBack={onBack} />
       <ScrollView contentContainerStyle={s.detailBody}>
-        <View style={s.promptCard}>
-          <Text style={s.promptTitle}>
-            {contract ? '근로계약서가 등록되어 있어요.' : '아직 근로계약서가 등록되지 않았어요.'}
-          </Text>
-          <Text style={s.promptDescription}>
-            {contract
-              ? `${employee.name} 님의 계약서 원본을 확인할 수 있어요.`
-              : `${employee.name} 님의 근로 계약서를 등록해주세요.`}
-          </Text>
-          <Pressable style={s.registerButton} onPress={onRegister}>
-            <Ionicons name="camera-outline" size={18} color="#fff" />
-            <Text style={s.registerButtonText}>{contract ? '근로계약서 다시 등록하기' : '근로 계약서 등록하기'}</Text>
+        {loading ? (
+          <Text style={s.empty}>계약서를 불러오는 중이에요</Text>
+        ) : error ? (
+          <Pressable onPress={onRetry}>
+            <Text style={s.errorText}>
+              {error}
+              {'\n'}눌러서 다시 불러오기
+            </Text>
           </Pressable>
-        </View>
-        {contract && (
+        ) : (
+          <View style={s.promptCard}>
+            <Text style={s.promptTitle}>
+              {contract ? '근로계약서가 등록되어 있어요.' : '아직 근로계약서가 등록되지 않았어요.'}
+            </Text>
+            <Text style={s.promptDescription}>
+              {contract
+                ? `${employee.name} 님(${employee.username})의 계약서 원본을 확인할 수 있어요.`
+                : `${employee.name} 님(${employee.username})의 근로 계약서를 등록해주세요.`}
+            </Text>
+            <Pressable style={s.registerButton} onPress={onRegister}>
+              <Ionicons name="camera-outline" size={18} color="#fff" />
+              <Text style={s.registerButtonText}>{contract ? '근로계약서 다시 등록하기' : '근로 계약서 등록하기'}</Text>
+            </Pressable>
+          </View>
+        )}
+        {!loading && !error && contract && (
           <>
             <Text style={s.conditionsTitle}>저장된 근로계약서</Text>
             <View style={s.photoCard}>
-              <Text style={s.photoHint}>촬영한 계약서 사진 · {dateLabel(contract.capturedAt)} 저장</Text>
-              <Image source={{ uri: contract.photoUri }} resizeMode="contain" style={s.contractPhoto} />
+              <Text style={s.photoHint}>촬영한 계약서 사진 · {dateLabel(contract.registeredAt)} 저장</Text>
+              <Image source={{ uri: contractImage(contract) }} resizeMode="contain" style={s.contractPhoto} />
             </View>
+            <Pressable
+              style={s.deleteButton}
+              onPress={() => {
+                setDeleteError('');
+                setConfirming(true);
+              }}
+            >
+              <Ionicons name="trash-outline" size={17} color="#B3261E" />
+              <Text style={s.deleteText}>근로계약서 삭제</Text>
+            </Pressable>
           </>
         )}
       </ScrollView>
+      <Modal
+        transparent
+        visible={confirming}
+        animationType="fade"
+        onRequestClose={() => {
+          if (!deleting) setConfirming(false);
+        }}
+      >
+        <View style={s.backdrop}>
+          <View style={s.confirmCard}>
+            <Text style={s.promptTitle}>근로계약서를 삭제할까요?</Text>
+            <Text style={s.promptDescription}>
+              {employee.name} 님({employee.username})의 계약서가 삭제되고 되돌릴 수 없어요.
+            </Text>
+            {!!deleteError && <Text style={s.errorText}>{deleteError}</Text>}
+            <View style={s.confirmButtons}>
+              <Pressable disabled={deleting} style={s.confirmCancel} onPress={() => setConfirming(false)}>
+                <Text style={s.confirmCancelText}>취소</Text>
+              </Pressable>
+              <Pressable disabled={deleting} style={s.confirmDelete} onPress={() => void confirmDelete()}>
+                <Text style={s.registerButtonText}>{deleting ? '삭제 중…' : '삭제'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -206,7 +323,8 @@ function ContractCamera({
     if (!camera.current || !ready) return;
     try {
       const picture = await camera.current.takePictureAsync({ quality: 0.7, base64: true });
-      const uri = picture?.base64 ? `data:image/jpeg;base64,${picture.base64}` : picture?.uri;
+      const base64 = picture?.base64;
+      const uri = base64 ? (base64.startsWith('data:') ? base64 : `data:image/jpeg;base64,${base64}`) : picture?.uri;
       if (!uri) throw new Error('사진을 촬영하지 못했어요. 다시 시도해 주세요.');
       setPhotoUri(uri);
       setError('');
@@ -358,6 +476,56 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   partText: { fontFamily: 'NotoSansKR', fontSize: 12, fontWeight: '600', color: '#1C1B22' },
+  employeeSub: { fontFamily: 'NotoSansKR', fontSize: 12, color: '#5E5C6B' },
+  registeredBadge: { borderColor: C.primary, backgroundColor: '#ECEAF7' },
+  registeredText: { color: C.primary },
+  errorText: {
+    fontFamily: 'NotoSansKR',
+    fontSize: 13,
+    lineHeight: 21,
+    color: '#B3261E',
+    textAlign: 'center',
+    paddingVertical: 8,
+  },
+  deleteButton: {
+    marginTop: 14,
+    minHeight: 46,
+    borderWidth: 1,
+    borderColor: '#F1B8B4',
+    borderRadius: 23,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  deleteText: { fontFamily: 'NotoSansKR', fontSize: 14, fontWeight: '700', color: '#B3261E' },
+  backdrop: { flex: 1, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)', padding: 24 },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 312,
+    alignSelf: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 20,
+  },
+  confirmButtons: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  confirmCancel: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 23,
+    backgroundColor: '#F1F0F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmCancelText: { fontFamily: 'NotoSansKR', fontSize: 14, color: C.text },
+  confirmDelete: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 23,
+    backgroundColor: '#B3261E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   empty: { textAlign: 'center', color: '#828282', fontFamily: 'NotoSansKR', paddingVertical: 28 },
   detailBody: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 30 },
   promptCard: { borderWidth: 1, borderColor: '#E4E2EC', borderRadius: 16, padding: 20, marginBottom: 24 },

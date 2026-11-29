@@ -43,15 +43,17 @@ public class ProductPhotoController {
   if(photo==null)photo=new ProductPhoto(p.getId(),thumbnail,request.requestKey(),fingerprint);else photo.replace(thumbnail,request.requestKey(),fingerprint);
   photos.save(photo);p.setPhotoVersion(UUID.randomUUID().toString());return view(p,photo);
  }
- static byte[] thumbnail(byte[] source){
+ static byte[] thumbnail(byte[] source){return resizeJpeg(source,512,1048576);}
+ // 긴 변을 maxSide 이하로 줄여 JPEG 로 만든다
+ static byte[] resizeJpeg(byte[] source,int maxSide,int maxBytes){
   try(var input=ImageIO.createImageInputStream(new ByteArrayInputStream(source))){
    var readers=ImageIO.getImageReaders(input);if(!readers.hasNext())throw new IOException();var reader=readers.next();
    BufferedImage original;
    try{reader.setInput(input,true,true);String format=reader.getFormatName();if(!format.equalsIgnoreCase("JPEG")&&!format.equalsIgnoreCase("PNG"))throw new IOException();int width=reader.getWidth(0),height=reader.getHeight(0);if(width<1||height<1||(long)width*height>20000000)throw new IOException();original=reader.read(0);}finally{reader.dispose();}
-   double scale=Math.min(1,512d/Math.max(original.getWidth(),original.getHeight()));
+   double scale=Math.min(1,(double)maxSide/Math.max(original.getWidth(),original.getHeight()));
    var resized=new BufferedImage(Math.max(1,(int)Math.round(original.getWidth()*scale)),Math.max(1,(int)Math.round(original.getHeight()*scale)),BufferedImage.TYPE_INT_RGB);
    var g=resized.createGraphics();try{g.setColor(Color.WHITE);g.fillRect(0,0,resized.getWidth(),resized.getHeight());g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);g.drawImage(original,0,0,resized.getWidth(),resized.getHeight(),null);}finally{g.dispose();original.flush();}
-   var out=new ByteArrayOutputStream();if(!ImageIO.write(resized,"jpeg",out))throw new IOException();resized.flush();if(out.size()>1048576)throw new IOException();return out.toByteArray();
+   var out=new ByteArrayOutputStream();if(!ImageIO.write(resized,"jpeg",out))throw new IOException();resized.flush();if(out.size()>maxBytes)throw new IOException();return out.toByteArray();
   }catch(IOException|RuntimeException e){throw new ApiException(HttpStatus.BAD_REQUEST,"사진을 읽을 수 없어요. 2천만 화소 이하의 JPEG·PNG로 다시 촬영해주세요");}
  }
 }

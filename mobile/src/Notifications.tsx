@@ -7,6 +7,7 @@ import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-nati
 import { Text } from './font';
 import { Ionicons } from '@expo/vector-icons';
 import NotificationSettings from './NotificationSettings';
+import StaffContractScreen from './StaffContract';
 import InventoryTab from './InventoryTab';
 import { OwnerStaffRequests } from './OwnerStaff';
 import { listNotifs, markRead, Notif } from './notifs';
@@ -37,6 +38,7 @@ const LOOK: Record<string, Look> = {
   expiry: { icon: 'time-outline', ...ORANGE },
   stock: { icon: 'cube-outline', ...RED },
   'order-request': { icon: 'cart-outline', ...PURPLE, outline: true },
+  contract: { icon: 'document-text-outline', ...PURPLE, outline: true },
 };
 const DEFAULT_LOOK: Look = { icon: 'notifications-outline', ...GRAY };
 
@@ -67,6 +69,7 @@ export default function Notifications({
   const [destination, setDestination] = useState<
     | { type: 'tasks'; taskId?: number | null }
     | { type: 'inventory'; barcode?: string }
+    | { type: 'contract' }
     | { type: 'requests' }
     | { type: 'detail'; item: DisplayNotif }
     | null
@@ -170,6 +173,7 @@ export default function Notifications({
   const open = (item: DisplayNotif) => {
     if (!item.read) read([item]);
     if (item.kind === 'task') setDestination({ type: 'tasks', taskId: item.targetId });
+    else if (item.kind === 'contract' && !isOwner) setDestination({ type: 'contract' });
     else if (item.targetBarcode || item.kind === 'receipt')
       setDestination({ type: 'inventory', barcode: item.targetBarcode });
     else if (item.kind === 'join' && isOwner) setDestination({ type: 'requests' });
@@ -179,6 +183,14 @@ export default function Notifications({
   if (destination?.type === 'tasks')
     return (
       <LinkedTasks storeId={storeId} taskId={destination.taskId} owner={isOwner} onBack={() => setDestination(null)} />
+    );
+  if (destination?.type === 'contract')
+    return (
+      <StaffContractScreen
+        stores={[{ id: storeId, name: storeName }]}
+        showStoreName={false}
+        onBack={() => setDestination(null)}
+      />
     );
   if (destination?.type === 'requests')
     return (

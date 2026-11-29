@@ -31,5 +31,12 @@ public class Notifier {
         push.enqueue(n, store, Role.OWNER, actor);
         return true;
     }
+    // 직원 한 명에게만 보내는 알림 (근로계약서처럼 본인만 알아야 하는 일)
+    public void toMember(Store store, Account actor, Account recipient, String kind, String title, String sub) {
+        var n = new Notification(store, Role.STAFF, actor.getId(), kind, title, sub.substring(0, Math.min(200, sub.length())));
+        n.to(recipient.getId());
+        n = notifications.save(n);
+        push.enqueue(n, store, Role.STAFF, actor);
+    }
     public void targeted(Store store,Role audience,Account actor,String kind,String title,String sub,Long targetId){var n=new Notification(store,audience,actor.getId(),kind,title,sub);n.target(targetId);n=notifications.save(n);push.enqueue(n,store,audience,actor);}
 }

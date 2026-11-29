@@ -31,13 +31,16 @@ public class MemberController {
     private final WorkShiftRepository shifts;
     private final WorkSessionRepository sessions;
     private final WageService wages;
+    private final com.storemate.backend.repo.EmploymentContractRepository contracts;
 
-    public MemberController(StoreAccess access, StoreMemberRepository members, WorkShiftRepository shifts, WorkSessionRepository sessions, WageService wages) {
+    public MemberController(StoreAccess access, StoreMemberRepository members, WorkShiftRepository shifts, WorkSessionRepository sessions, WageService wages,
+                            com.storemate.backend.repo.EmploymentContractRepository contracts) {
         this.access = access;
         this.members = members;
         this.shifts = shifts;
         this.sessions = sessions;
         this.wages = wages;
+        this.contracts = contracts;
     }
 
     static String validWorkPart(String value) {
@@ -111,7 +114,7 @@ public class MemberController {
         return view(m);
     }
 
-    // 소속만 비활성화한다. 계정과 과거 근무·재고 이력은 삭제하지 않는다.
+    // 소속을 비활성화하고 근로계약서를 삭제한다. 계정과 과거 근무·재고 이력은 삭제하지 않는다.
     @PostMapping("/staff/{memberId}/remove")
     @Transactional
     public void remove(@RequestAttribute(AuthInterceptor.ACCOUNT) Account owner, @PathVariable Long storeId,
@@ -120,6 +123,7 @@ public class MemberController {
         if (sessions.findFirstByAccountAndStoreAndClockOutIsNull(m.getAccount(), m.getStore()).isPresent())
             throw new ApiException(HttpStatus.CONFLICT, "근무 중인 직원은 퇴근 처리 후 제거해주세요");
         m.setStatus(MemberStatus.REJECTED);
+        contracts.deleteByStoreAndAccount(m.getStore(), m.getAccount());
     }
 
     @PutMapping("/staff/{memberId}/wage")

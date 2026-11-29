@@ -30,7 +30,8 @@ public class NotificationController {
 
     private List<Notification> mine(Account account, Store s) {
         return notifications.findByStoreAndAudienceAndCreatedAtAfterOrderByIdDesc(s, account.getRole(), LocalDateTime.now().minusDays(30))
-                .stream().filter(n -> !account.getId().equals(n.getActorId())).toList();
+                .stream().filter(n -> !account.getId().equals(n.getActorId()))
+                .filter(n -> n.getRecipientId() == null || n.getRecipientId().equals(account.getId())).toList();
     }
 
     @GetMapping

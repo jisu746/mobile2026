@@ -33,6 +33,9 @@ public class Notification {
     private LocalDateTime createdAt = LocalDateTime.now().withNano(0);
     private Long targetId;
     public Long getTargetId(){return targetId;}public void target(Long id){targetId=id;}
+    // 정해진 한 사람에게만 보이는 알림이면 그 계정 번호 (null 이면 audience 역할 전체)
+    private Long recipientId;
+    public Long getRecipientId(){return recipientId;}public void to(Long accountId){recipientId=accountId;}
     // 알림이 가리키는 상품 (발주 요청처럼 누르면 그 상품으로 이동하는 알림)
     @Column(length = 20)
     private String targetBarcode;

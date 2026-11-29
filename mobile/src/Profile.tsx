@@ -13,8 +13,8 @@ import StoreOperationEditor from './StoreOperationEditor';
 import StoreTemplateEditor from './StoreTemplateEditor';
 import { C } from './ui';
 import type { Store } from './auth';
-import { contractRepository } from './contractRepository';
-import type { EmploymentContract } from './contractRepository';
+import { getMyContractStatus } from './contracts';
+import StaffContractScreen from './StaffContract';
 import { hoursByDay, hr, listSessions, useMe, won } from './work';
 import { summarizePay } from './payCalculation';
 import { errorText } from './api';
@@ -59,6 +59,7 @@ export default function Profile({
   const [editingProfile, setEditingProfile] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [staffContractOpen, setStaffContractOpen] = useState(false);
+  const [newContract, setNewContract] = useState(false); // 아직 열어 보지 않은 계약서가 있음
   const [staffHours, setStaffHours] = useState<number | null>(null);
   const [staffPay, setStaffPay] = useState<ReturnType<typeof summarizePay> | null>(null);
   const store = acc.stores[acc.current];
@@ -106,13 +107,28 @@ export default function Profile({
 
   if (changingPassword)
     return <ChangePassword username={id} onBack={() => setChangingPassword(false)} onLogout={onLogout} />;
+  // 직원: MY 의 근로계약서 메뉴에 '새 계약서' 표시. 출근 전에는 모든 업장, 근무 중에는 현재 업장
+  const contractStores = beforeClockIn ? acc.stores : store ? [store] : [];
+  const contractKey = contractStores.map((st) => st.id).join(',');
+  useEffect(() => {
+    if (owner || staffContractOpen) return;
+    let active = true;
+    Promise.all(contractStores.map((st) => getMyContractStatus(st.id ?? 0))).then(
+      (list) => {
+        if (active) setNewContract(list.some((item) => item.unseen));
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [owner, contractKey, staffContractOpen]);
+
   if (staffContractOpen)
     return (
       <StaffContractScreen
-        employeeId={id}
-        employeeName={acc.name}
         // 출근 전에는 모든 업장의 계약서를 업장 이름과 함께 보여준다
-        stores={(beforeClockIn ? acc.stores : [store]).map((st) => ({ id: st?.id ?? 0, name: st?.name ?? '' }))}
+        stores={contractStores.map((st) => ({ id: st.id ?? 0, name: st.name }))}
         showStoreName={beforeClockIn}
         onBack={() => setStaffContractOpen(false)}
       />
@@ -285,7 +301,15 @@ export default function Profile({
           )}
           <Text style={s.section}>근무 · 급여</Text>
           <View style={s.card}>
-            <MenuRow icon="document-text-outline" label="근로계약서" onPress={() => setStaffContractOpen(true)} />
+            <MenuRow
+              icon="document-text-outline"
+              label="근로계약서"
+              badge={newContract ? '새 계약서' : undefined}
+              onPress={() => {
+                setNewContract(false);
+                setStaffContractOpen(true);
+              }}
+            />
             <View style={s.line} />
             <MenuRow icon="calendar-outline" label="근무 기록" onPress={onRecords} />
           </View>
@@ -308,79 +332,6 @@ export default function Profile({
         <Text style={s.logoutText}>로그아웃</Text>
       </Pressable>
     </ScrollView>
-  );
-}
-
-function StaffContractScreen({
-  employeeId,
-  employeeName,
-  stores,
-  showStoreName,
-  onBack,
-}: {
-  employeeId: string;
-  employeeName: string;
-  stores: { id: number; name: string }[];
-  showStoreName: boolean;
-  onBack: () => void;
-}) {
-  const [contracts, setContracts] = useState<(EmploymentContract | null)[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const storeKey = stores.map((st) => st.id).join(',');
-  useEffect(() => {
-    let active = true;
-    Promise.all(stores.map((st) => contractRepository.getForEmployee(st.id, employeeId, employeeName)))
-      .then((values) => {
-        if (active) setContracts(values);
-      })
-      .catch(() => {
-        if (active) setError('저장된 계약서를 불러오지 못했어요.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [storeKey, employeeId, employeeName]);
-  return (
-    <View style={s.editRoot}>
-      <View style={s.editHeader}>
-        <Pressable onPress={onBack} hitSlop={10}>
-          <Ionicons name="arrow-back" size={24} color={C.text} />
-        </Pressable>
-        <Text style={s.editTitle}>근로계약서</Text>
-      </View>
-      <ScrollView contentContainerStyle={s.contractBody}>
-        {loading ? (
-          <Text style={s.contractMessage}>계약서를 확인하고 있어요.</Text>
-        ) : error ? (
-          <Text style={s.contractMessage}>{error}</Text>
-        ) : (
-          stores.map((st, i) => {
-            const contract = contracts[i];
-            return (
-              <View key={st.id}>
-                {showStoreName && <Text style={s.section}>{st.name}</Text>}
-                {contract ? (
-                  <>
-                    <Text style={s.contractDate}>
-                      등록일 {new Date(contract.capturedAt).toLocaleDateString('ko-KR')}
-                    </Text>
-                    <Image source={{ uri: contract.photoUri }} style={s.contractImage} resizeMode="contain" />
-                  </>
-                ) : (
-                  <Text style={s.contractMessage}>
-                    등록된 근로계약서가 없어요. 사장님이 계약서를 등록하면 여기에 표시돼요.
-                  </Text>
-                )}
-              </View>
-            );
-          })
-        )}
-      </ScrollView>
-    </View>
   );
 }
 
@@ -538,11 +489,13 @@ const Unit = ({ children }: { children: ReactNode }) => <Text style={s.unit}>{ch
 function MenuRow({
   icon,
   label,
+  badge,
   gray,
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
+  badge?: string;
   gray?: boolean;
   onPress?: () => void;
 }) {
@@ -552,6 +505,7 @@ function MenuRow({
         <Ionicons name={icon} size={18} color={C.primary} />
       </View>
       <Text style={[s.rowTitle, { flex: 1 }]}>{label}</Text>
+      {!!badge && <Text style={s.menuBadge}>{badge}</Text>}
       <Ionicons name="chevron-forward" size={20} color="#5E5C6B" />
     </Pressable>
   );
@@ -668,10 +622,6 @@ const s = StyleSheet.create({
   storeSub: { fontSize: 12.5, color: '#5E5C6B', marginTop: 2 },
   stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
   summaryNote: { fontSize: 11, color: '#828282', marginTop: 7 },
-  contractBody: { paddingHorizontal: 20, paddingVertical: 18, flexGrow: 1 },
-  contractMessage: { fontSize: 14, lineHeight: 21, color: '#5E5C6B', textAlign: 'center', marginTop: 30 },
-  contractDate: { fontSize: 13, color: '#5E5C6B', marginBottom: 12 },
-  contractImage: { width: '100%', height: 560, backgroundColor: '#F7F6FA', borderRadius: 12 },
   stat: { flex: 1, borderWidth: 1, borderColor: '#E4E2EC', borderRadius: 12, padding: 12 },
   statLabel: { fontSize: 12.5, color: '#5E5C6B' },
   statValue: { fontSize: 20, fontWeight: '700', color: C.text, marginTop: 4 },
@@ -692,6 +642,16 @@ const s = StyleSheet.create({
   ownerMenuSubtitle: { fontSize: 12, color: '#434655', marginTop: 2 },
   ownerSettings: { marginTop: 16, marginLeft: 6, marginBottom: 0 },
   menu: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, height: 60 },
+  menuBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#fff',
+    backgroundColor: '#E53935',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
+  },
   menuIcon: {
     width: 34,
     height: 34,
