@@ -140,6 +140,19 @@ public class MemberController {
         return view(m);
     }
 
+    // 시작 전인 예정 시급을 취소한다 (effectiveFrom = yyyy-MM-dd)
+    @DeleteMapping("/staff/{memberId}/wage/{effectiveFrom}")
+    @Transactional
+    public Dto.StaffView cancelWage(@RequestAttribute(AuthInterceptor.ACCOUNT) Account owner, @PathVariable Long storeId,
+                                    @PathVariable Long memberId, @PathVariable String effectiveFrom) {
+        StoreMember m = staff(owner, storeId, memberId);
+        LocalDate from;
+        try { from = LocalDate.parse(effectiveFrom); }
+        catch (RuntimeException e) { throw new ApiException(HttpStatus.BAD_REQUEST, "적용 시작일을 YYYY-MM-DD 형식으로 입력해주세요"); }
+        wages.cancel(m, from);
+        return view(m);
+    }
+
     @GetMapping("/staff/{memberId}/wage-history")
     @Transactional(readOnly = true)
     public Dto.WageHistory wageHistory(@RequestAttribute(AuthInterceptor.ACCOUNT) Account owner, @PathVariable Long storeId, @PathVariable Long memberId) {

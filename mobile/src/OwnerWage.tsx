@@ -7,6 +7,13 @@ import { MIN_WAGE, won, ymd } from './work';
 import { LegacyRecord, StaffWage, wageRepository, parseHourlyWage } from './wageRepository';
 import { errorText } from './api';
 
+// 전날 날짜 (yyyy-MM-dd)
+const dayBefore = (date: string) => {
+  const d = new Date(`${date}T12:00:00`);
+  d.setDate(d.getDate() - 1);
+  return ymd(d);
+};
+
 export default function OwnerWage({
   storeId,
   employee,
@@ -32,6 +39,13 @@ export default function OwnerWage({
   const [recordVersion, setRecordVersion] = useState(0);
   const [legacyRates, setLegacyRates] = useState<Record<number, string>>({});
   const [confirmation, setConfirmation] = useState<{ record: LegacyRecord; amount: number } | null>(null);
+  const [ask, setAsk] = useState<{
+    title: string;
+    message: string;
+    action: string;
+    danger?: boolean;
+    run: () => void;
+  } | null>(null);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -97,6 +111,55 @@ export default function OwnerWage({
       setBusy(false);
     }
   };
+  // 예정 시급을 취소한다
+  const cancelRate = async (from: string) => {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      setSaved(await wageRepository.cancel(storeId, employee.id, from));
+      setNotice(`${from}부터 예정된 시급을 삭제했어요.`);
+    } catch (e) {
+      setError(errorText(e, '예정 시급 삭제 실패'));
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  };
+  // 저장 전에, 이미 있는 이력과 겹치면 어떻게 적용되는지 알려 주고 확인받는다
+  const requestSave = () => {
+    const notes: string[] = [];
+    try {
+      if (saved && /^\d{4}-\d{2}-\d{2}$/.test(effective)) {
+        const amount = parseHourlyWage(input);
+        const same = saved.history.find((h) => h.effectiveFrom === effective);
+        const later = saved.history.filter((h) => h.effectiveFrom > effective).at(-1); // 바로 다음 시작일
+        if (same) notes.push(`${effective}부터 ${won(same.hourlyWage)}원이 이미 있어요. ${won(amount)}원으로 바꿔요.`);
+        if (later) {
+          const last = dayBefore(later.effectiveFrom);
+          notes.push(
+            `${later.effectiveFrom}부터 ${won(later.hourlyWage)}원이 이미 예정돼 있어서, ${won(amount)}원은 ` +
+              `${last === effective ? `${effective} 하루만` : `${effective}부터 ${last}까지만`} 적용돼요. ` +
+              `${later.effectiveFrom}부터는 ${won(later.hourlyWage)}원이에요.`,
+          );
+        }
+      }
+    } catch {
+      // 입력이 잘못된 경우는 저장 단계에서 안내한다
+    }
+    if (!notes.length) return void save();
+    setAsk({
+      title: '저장 전에 확인해 주세요',
+      message: notes.join('\n\n'),
+      action: '그대로 저장',
+      run: () => {
+        setAsk(null);
+        void save();
+      },
+    });
+  };
   const confirm = async () => {
     if (!confirmation || working.current) return;
     working.current = true;
@@ -127,7 +190,7 @@ export default function OwnerWage({
   return (
     <View style={s.root}>
       <View style={s.header}>
-        <Pressable disabled={busy} onPress={onBack} hitSlop={12} accessibilityLabel="직원 관리로 돌아가기">
+        <Pressable disabled={busy} onPress={onBack} hitSlop={12} accessibilityLabel="돌아가기">
           <Ionicons name="arrow-back" size={24} color={C.text} />
         </Pressable>
         <Text style={s.title}>직원 시급 설정</Text>
@@ -175,43 +238,69 @@ export default function OwnerWage({
                 setNotice('');
               }}
             />
-            <Text style={s.help}>
-              오늘 이후 날짜를 입력해 주세요. 해당 날짜에 시작하는 새 근무부터 적용돼요. 같은 날짜를 다시 저장하면 그
-              날짜의 설정을 수정해요.
-            </Text>
-            <Text style={s.help}>
-              출근 시 적용 시급을 근무 기록에 보관해요. 이미 출근한 근무와 과거 근무의 시급은 바뀌지 않아요.
-            </Text>
+
             {!!error && <Text style={s.error}>{error}</Text>}
             {!!notice && (
               <Text accessibilityLiveRegion="polite" style={s.success}>
                 {notice}
               </Text>
             )}
-            <Pressable disabled={busy} style={[s.button, busy && s.disabled]} onPress={() => void save()}>
+            <Pressable disabled={busy} style={[s.button, busy && s.disabled]} onPress={requestSave}>
               <Text style={s.buttonText}>{busy ? '저장 중…' : '적용일과 시급 저장'}</Text>
             </Pressable>
             <Text style={s.label}>시급 적용 이력</Text>
-            {saved.history.map((rate) => (
-              <View key={rate.effectiveFrom} style={s.row}>
-                <Text style={s.text}>
-                  {rate.effectiveFrom}부터{rate.effectiveFrom > today ? ' (예정)' : ''}
-                </Text>
-                <Text style={s.text}>
-                  {won(rate.hourlyWage)}원{rate.defaultRate ? ' (기본값)' : ''}
-                </Text>
-              </View>
-            ))}
+            {saved.history.map((rate, i) => {
+              // 목록은 최신 시작일이 위에 온다. 바로 위 항목의 시작일 전날까지가 이 시급의 기간이다
+              const next = saved.history[i - 1];
+              const last = next ? dayBefore(next.effectiveFrom) : '';
+              const period = !next
+                ? `${rate.effectiveFrom}부터`
+                : last === rate.effectiveFrom
+                  ? `${rate.effectiveFrom} (하루)`
+                  : `${rate.effectiveFrom} ~ ${last}`;
+              return (
+                <View key={rate.effectiveFrom} style={s.row}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={s.text}>
+                      {period}
+                      {rate.effectiveFrom > today ? ' (예정)' : ''}
+                    </Text>
+                    <Text style={s.text}>
+                      {won(rate.hourlyWage)}원{rate.defaultRate ? ' (기본값)' : ''}
+                    </Text>
+                  </View>
+                  {rate.effectiveFrom > today && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${rate.effectiveFrom} 예정 시급 삭제`}
+                      disabled={busy}
+                      style={s.remove}
+                      onPress={() =>
+                        setAsk({
+                          title: '예정 시급을 삭제할까요?',
+                          message: `${rate.effectiveFrom}부터 ${won(rate.hourlyWage)}원으로 바뀌는 예정을 지워요. 그 날짜에도 이전 시급이 계속 적용돼요.`,
+                          action: '삭제',
+                          danger: true,
+                          run: () => {
+                            setAsk(null);
+                            void cancelRate(rate.effectiveFrom);
+                          },
+                        })
+                      }
+                    >
+                      <Text style={s.removeText}>삭제</Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
             {!saved.history.length && (
               <Text style={s.help}>아직 적용일을 지정한 시급 이력이 없어요. 새 근무에는 오늘의 설정값을 보관해요.</Text>
             )}
           </>
         )}
         <Text style={s.label}>기존 근무 시급 확인</Text>
-        <Text style={s.help}>
-          이 기능 추가 전에 저장한 근무에는 당시 시급이 없어요. 실제 적용했던 시급을 확인해 건별로 입력해 주세요. 확정
-          후에는 이 화면에서 바꿀 수 없어요.
-        </Text>
+
         <View style={s.row}>
           <Pressable disabled={busy} onPress={() => moveMonth(-1)} accessibilityLabel="이전 달">
             <Ionicons name="chevron-back" size={24} color={C.primary} />
@@ -279,6 +368,22 @@ export default function OwnerWage({
             </View>
           ))}
       </ScrollView>
+      <Modal visible={!!ask} transparent animationType="fade" onRequestClose={() => setAsk(null)}>
+        <View style={s.backdrop}>
+          <View style={s.dialog}>
+            <Text style={s.title}>{ask?.title}</Text>
+            <Text style={[s.help, { fontSize: 13 }]}>{ask?.message}</Text>
+            <View style={s.row}>
+              <Pressable onPress={() => setAsk(null)}>
+                <Text style={s.text}>취소</Text>
+              </Pressable>
+              <Pressable style={[s.button, ask?.danger && { backgroundColor: '#D93025' }]} onPress={() => ask?.run()}>
+                <Text style={s.buttonText}>{ask?.action}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <Modal
         visible={!!confirmation}
         transparent
@@ -352,6 +457,17 @@ const s = StyleSheet.create({
     borderColor: '#EAE7F2',
   },
   text: { fontSize: 13, color: C.text },
+  remove: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FDECEA',
+    borderWidth: 1,
+    borderColor: '#F3B9B3',
+  },
+  removeText: { fontSize: 13, fontWeight: '700', color: '#D93025' },
   legacy: { borderWidth: 1, borderColor: '#CFCCDB', borderRadius: 14, padding: 14, marginTop: 12, gap: 8 },
   backdrop: {
     flex: 1,

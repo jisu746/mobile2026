@@ -44,6 +44,16 @@ public class WageService {
         else rate.set(amount, false, actor);
         rates.flush();
     }
+    // 아직 시작하지 않은 예정 시급을 취소한다. 오늘과 지난 시급은 이미 쓰인 계산의 근거라 지울 수 없다.
+    public void cancel(StoreMember member, LocalDate from) {
+        if (from == null || !from.isAfter(LocalDate.now()))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "시작 전인 예정 시급만 취소할 수 있어요");
+        StoreMember current = locked(member);
+        WageRate rate = rates.findByMemberAndEffectiveFrom(current, from)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "취소할 예정 시급을 찾을 수 없어요. 목록을 새로고침해 주세요"));
+        rates.delete(rate);
+        rates.flush();
+    }
     public Dto.WageHistory history(StoreMember member) {
         Rate current = resolve(member, LocalDate.now());
         List<Dto.WageRateView> history = rates.findByMemberOrderByEffectiveFromDesc(member).stream()

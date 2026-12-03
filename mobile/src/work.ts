@@ -1,4 +1,3 @@
-import { clockInLocation } from './location';
 // 출근·퇴근·근무 기록 서버 연동과 시간·금액 표기 도우미
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -91,8 +90,7 @@ export const currentShift = (storeId: number) =>
 
 // 매장 QR 값으로 출근. 다른 매장의 QR 이면 서버가 거절한다
 export const clockIn = async (storeId: number, code: string) => {
-  const location = await clockInLocation(storeId);
-  const r = await api<{ clockedAt: string | null }>('POST', `${base(storeId)}/clock-in`, { code, ...location });
+  const r = await api<{ clockedAt: string | null }>('POST', `${base(storeId)}/clock-in`, { code });
   return at(r.clockedAt);
 };
 

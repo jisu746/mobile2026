@@ -126,7 +126,7 @@ export default function OwnerSchedule({
   return (
     <View style={s.root}>
       <View style={s.header}>
-        <Pressable accessibilityLabel="직원 관리로 돌아가기" disabled={busy} onPress={onBack} hitSlop={10}>
+        <Pressable accessibilityLabel="돌아가기" disabled={busy} onPress={onBack} hitSlop={10}>
           <Ionicons name="arrow-back" size={24} color={C.text} />
         </Pressable>
         <Text style={s.title}>근무 일정 관리</Text>

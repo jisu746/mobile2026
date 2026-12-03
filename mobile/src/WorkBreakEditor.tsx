@@ -246,37 +246,40 @@ export function BreakRows({
   );
 }
 
-// 시·분을 목록에서 고르는 창
-function TimePicker({
+// 시·분을 목록에서 고르는 창. allow24 면 24:00(자정 마감)도 고를 수 있다
+export function TimePicker({
   title,
   initial,
+  allow24 = false,
   onCancel,
   onDone,
 }: {
   title: string;
   initial: string;
+  allow24?: boolean;
   onCancel: () => void;
   onDone: (time: string) => void;
 }) {
   const [hour, setHour] = useState(initial.slice(0, 2));
   const [minute, setMinute] = useState(initial.slice(3, 5));
+  const shownMinute = hour === '24' ? '00' : minute;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <View style={s.backdrop}>
         <View style={s.sheet}>
           <Text style={s.sheetTitle}>{title}</Text>
           <Text style={s.sheetValue}>
-            {hour}:{minute}
+            {hour}:{shownMinute}
           </Text>
           <View style={s.columns}>
-            <Column unit="시" items={HOURS} selected={hour} onSelect={setHour} />
-            <Column unit="분" items={MINUTES} selected={minute} onSelect={setMinute} />
+            <Column unit="시" items={allow24 ? [...HOURS, '24'] : HOURS} selected={hour} onSelect={setHour} />
+            <Column unit="분" items={MINUTES} selected={shownMinute} onSelect={setMinute} />
           </View>
           <View style={s.sheetButtons}>
             <Pressable style={s.sheetButton} onPress={onCancel}>
               <Text style={s.sheetCancel}>취소</Text>
             </Pressable>
-            <Pressable style={[s.sheetButton, s.sheetDone]} onPress={() => onDone(`${hour}:${minute}`)}>
+            <Pressable style={[s.sheetButton, s.sheetDone]} onPress={() => onDone(`${hour}:${shownMinute}`)}>
               <Text style={s.sheetDoneText}>확인</Text>
             </Pressable>
           </View>

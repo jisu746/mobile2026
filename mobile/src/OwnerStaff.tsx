@@ -11,8 +11,6 @@ import { C } from './ui';
 import { serverOwnerStaffRepository } from './ownerStaffRepository';
 import type { StaffPerson } from './ownerStaffRepository';
 import { getStoreSetupSettings } from './storeSetupRepository';
-import OwnerSchedule from './OwnerSchedule';
-import OwnerWage from './OwnerWage';
 import { errorText } from './api';
 const PARTS = ['오전', '오후', '마감'];
 
@@ -142,8 +140,6 @@ export function OwnerStaffRequests({ storeId, inviteCode, storeName, onBack }: R
 }
 
 export function OwnerStaffManagement({ storeId, onBack }: { storeId: number; onBack: () => void }) {
-  const [scheduleEmployee, setScheduleEmployee] = useState<StaffPerson | null>(null);
-  const [wageEmployee, setWageEmployee] = useState<StaffPerson | null>(null);
   const workParts = useStoreWorkParts(storeId);
   const [staff, setStaff] = useState<StaffPerson[]>([]);
   const [loading, setLoading] = useState(true);
@@ -184,32 +180,13 @@ export function OwnerStaffManagement({ storeId, onBack }: { storeId: number; onB
     [],
   );
 
-  if (scheduleEmployee)
-    return (
-      <OwnerSchedule
-        key={`${storeId}:${scheduleEmployee.id}`}
-        storeId={storeId}
-        employee={scheduleEmployee}
-        onBack={() => setScheduleEmployee(null)}
-      />
-    );
-  if (wageEmployee)
-    return (
-      <OwnerWage
-        key={`${storeId}:${wageEmployee.id}`}
-        storeId={storeId}
-        employee={wageEmployee}
-        onBack={() => setWageEmployee(null)}
-      />
-    );
-
   return (
     <View style={s.root}>
       <View style={s.header}>
         <Pressable onPress={onBack} hitSlop={10}>
           <Ionicons name="arrow-back" size={24} color={C.text} />
         </Pressable>
-        <Text style={s.headerTitle}>직원 관리</Text>
+        <Text style={s.headerTitle}>직원 정보 관리</Text>
         <Pressable
           onPress={() => {
             setSearchOpen((v) => !v);
@@ -247,16 +224,6 @@ export function OwnerStaffManagement({ storeId, onBack }: { storeId: number; onB
           filtered.map((person) => (
             <View key={person.id} style={[s.manageCard, openPartId === person.id && s.manageCardDropdownOpen]}>
               <PersonIdentity person={person} />
-              <Pressable disabled={busy} style={s.scheduleAction} onPress={() => setWageEmployee(person)}>
-                <Ionicons name="cash-outline" size={17} color={C.primary} />
-                <Text style={s.outlineActionText}>시급 설정</Text>
-                <Ionicons name="chevron-forward" size={15} color={C.primary} />
-              </Pressable>
-              <Pressable disabled={busy} style={s.scheduleAction} onPress={() => setScheduleEmployee(person)}>
-                <Ionicons name="calendar-outline" size={17} color={C.primary} />
-                <Text style={s.outlineActionText}>근무 일정 관리</Text>
-                <Ionicons name="chevron-forward" size={15} color={C.primary} />
-              </Pressable>
               <EmployeeContact storeId={storeId} memberId={Number(person.id)} />
               <View style={[s.managePartSection, openPartId === person.id && s.dropdownLayer]}>
                 <Text style={s.partLabel}>근무 파트</Text>

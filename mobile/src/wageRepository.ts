@@ -62,6 +62,13 @@ export const wageRepository = {
     await api('PUT', `${path}/${memberId}/wage`, { hourlyWage, effectiveFrom });
     return this.get(storeId, memberId);
   },
+  // 시작 전인 예정 시급을 취소하고 최신 이력을 돌려준다
+  async cancel(storeId: number, memberId: string, effectiveFrom: string): Promise<StaffWage> {
+    const path = base(storeId, memberId);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) throw new Error('적용 시작일을 확인할 수 없어요.');
+    await api('DELETE', `${path}/${memberId}/wage/${effectiveFrom}`);
+    return this.get(storeId, memberId);
+  },
   async records(storeId: number, memberId: string, month: string): Promise<LegacyRecord[]> {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('조회 월을 YYYY-MM 형식으로 입력해 주세요.');
     return api('GET', `${base(storeId, memberId)}/${memberId}/work-records?month=${month}`);

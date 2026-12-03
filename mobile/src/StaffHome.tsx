@@ -1,7 +1,6 @@
 import ShiftSummary from './ShiftSummary';
 import NotificationBell from './NotificationBell';
 import ClockOutConfirm from './ClockOutConfirm';
-import ShiftLocationStatus from './ShiftLocationStatus';
 // 직원 홈 화면 (출근 전/후, 업무, 인수인계)과 하단 탭 연결
 import { ReactNode, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -234,7 +233,6 @@ export default function StaffHome({
             <Ionicons name="qr-code" size={14} color="#fff" />
             <Text style={s.locText}>QR 코드를 스캔해주세요</Text>
           </View>
-          <ShiftLocationStatus storeId={storeId} />
           <Pressable style={s.clockIn} onPress={startClockIn}>
             <Ionicons name="log-in-outline" size={18} color={C.text} />
             <Text style={s.clockInText}>출근하기</Text>

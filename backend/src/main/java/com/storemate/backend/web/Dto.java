@@ -63,8 +63,7 @@ public final class Dto {
 
     // ---- 출퇴근 ----
     // 시각은 yyyy-MM-dd'T'HH:mm:ss (서버 시간대). clockedAt 이 null 이면 출근 전
-    public record ClockInRequest(String code,Double latitude,Double longitude,Double accuracy,Long locationAt) {
-        public ClockInRequest(String code){this(code,null,null,null,null);}
+    public record ClockInRequest(String code) {
     }
 
     // elsewhere: 다른 매장에서 근무 중이면 그 매장 이름 (이 매장에는 출근할 수 없다)

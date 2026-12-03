@@ -10,7 +10,6 @@ import { validateProfile, formatBirthInput } from './profileValidation';
 import NotificationSettings from './NotificationSettings';
 import ChangePassword from './ChangePassword';
 import StoreOperationEditor from './StoreOperationEditor';
-import StoreTemplateEditor from './StoreTemplateEditor';
 import { C } from './ui';
 import type { Store } from './auth';
 import { getMyContractStatus } from './contracts';
@@ -30,8 +29,9 @@ type Props = {
   beforeClockIn: boolean; // 직원의 출근 전 MY: 매장과 관계없는 공통 화면
   onEmployeeRequests: () => void;
   onEmployees: () => void;
-  onPayroll: () => void;
   onContracts: () => void;
+  onWork: () => void;
+  onPayroll: () => void;
   onSaveProfile: (values: { name: string; birth: string; storeName?: string }) => Promise<void>;
 };
 
@@ -49,8 +49,9 @@ export default function Profile({
   beforeClockIn,
   onEmployeeRequests,
   onEmployees,
-  onPayroll,
   onContracts,
+  onWork,
+  onPayroll,
   onSaveProfile,
 }: Props) {
   const owner = acc.role === 'owner';
@@ -248,23 +249,39 @@ export default function Profile({
           </View>
           <View style={[s.card, s.ownerCard]}>
             <OwnerMenuRow
-              icon="people-outline"
-              title="직원 관리"
-              subtitle="정보 수정 및 목록 관리"
+              icon="person-circle-outline"
+              title="직원 정보 관리"
+              subtitle="이름, 연락처, 근무 파트"
               onPress={onEmployees}
+            />
+            <View style={s.line} />
+            <OwnerMenuRow
+              icon="document-text-outline"
+              title="근로계약서 관리"
+              subtitle="직원별 계약서 촬영 등록과 조회"
+              onPress={onContracts}
             />
           </View>
 
-          <Text style={s.section}>급여 및 서류</Text>
+          <Text style={s.section}>근무 · 급여</Text>
           <View style={s.card}>
-            <MenuRow icon="cash-outline" label="직원 급여 관리" onPress={onPayroll} />
+            <OwnerMenuRow
+              icon="calendar-outline"
+              title="근무 관리"
+              subtitle="근무 일정, 근무 기록, 퇴근 누락 처리"
+              onPress={onWork}
+            />
             <View style={s.line} />
-            <MenuRow icon="document-text-outline" label="근로계약서 관리" onPress={onContracts} />
+            <OwnerMenuRow
+              icon="cash-outline"
+              title="급여 관리"
+              subtitle="시급 설정, 수당·공제, 급여 명세"
+              onPress={onPayroll}
+            />
           </View>
 
           <Text style={[s.section, s.ownerSettings]}>앱 설정</Text>
           <StoreOperationEditor storeId={storeId} />
-          <StoreTemplateEditor storeId={storeId} />
           <StoreDetailsEditor storeId={storeId} />
           <View style={[s.card, { marginTop: 12 }]}>
             <MenuRow

@@ -5,6 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, TextInput } from './font';
 import { C } from './ui';
 import OwnerWage from './OwnerWage';
+import OwnerSchedule from './OwnerSchedule';
+import { scheduleRepository, StaffShift } from './scheduleRepository';
 import AttendanceSettings from './AttendanceSettings';
 import PayrollSettlement from './PayrollSettlement';
 import MissingClockOut from './MissingClockOut';
@@ -15,6 +17,7 @@ import { won, MIN_WAGE } from './work';
 import { errorText } from './api';
 
 type Entry = { member: PayrollMember; records: PayrollRecord[]; error: string };
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const message = (e: unknown) => errorText(e, '정보를 불러오지 못했어요.');
 const periodText = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 const clock = (date: Date) =>
@@ -26,11 +29,23 @@ function duration(hours: number) {
     s = seconds % 60;
   return h ? `${h}시간 ${m}분` : m ? `${m}분 ${s}초` : `${s}초`;
 }
-export default function LiveOwnerPayroll({ storeId, onClose }: { storeId: number; onClose: () => void }) {
+// mode: 'work' = 근무 일정·근무 기록·퇴근 누락, 'pay' = 시급·수당·공제·급여 명세
+export default function LiveOwnerPayroll({
+  storeId,
+  mode,
+  onClose,
+}: {
+  storeId: number;
+  mode: 'work' | 'pay';
+  onClose: () => void;
+}) {
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [entries, setEntries] = useState<Entry[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [wage, setWage] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [shifts, setShifts] = useState<StaffShift[] | null>(null);
+  const [shiftError, setShiftError] = useState('');
   const [closing, setClosing] = useState<PayrollRecord | null>(null);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState(false);
@@ -79,19 +94,34 @@ export default function LiveOwnerPayroll({ storeId, onClose }: { storeId: number
   useEffect(() => {
     setSelected(null);
     setWage(false);
+    setScheduleOpen(false);
   }, [storeId]);
+  // 근무 일정 탭: 고른 직원의 이번 달 일정을 불러온다
+  useEffect(() => {
+    if (selected === null || mode !== 'work' || scheduleOpen) return;
+    let active = true;
+    setShifts(null);
+    setShiftError('');
+    scheduleRepository.list(storeId, String(selected), period).then(
+      (items) => active && setShifts(items),
+      (e) => active && setShiftError(message(e)),
+    );
+    return () => {
+      active = false;
+    };
+  }, [storeId, selected, mode, period, scheduleOpen]);
   const back = () => {
     if (selected !== null) setSelected(null);
     else onClose();
   };
   useEffect(() => {
-    if (wage || closing) return;
+    if (wage || closing || scheduleOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       back();
       return true;
     });
     return () => sub.remove();
-  }, [selected, wage, closing, onClose]);
+  }, [selected, wage, closing, scheduleOpen, onClose]);
   const current = entries.find((entry) => entry.member.memberId === selected);
   const now = new Date();
   const filtered = entries.filter((entry) =>
@@ -108,13 +138,22 @@ export default function LiveOwnerPayroll({ storeId, onClose }: { storeId: number
         }}
       />
     );
+  if (scheduleOpen && current)
+    return (
+      <OwnerSchedule
+        key={`${storeId}:${current.member.memberId}`}
+        storeId={storeId}
+        employee={{ id: String(current.member.memberId), name: current.member.name }}
+        onBack={() => setScheduleOpen(false)}
+      />
+    );
   return (
     <View style={s.root}>
       <View style={s.header}>
         <Pressable onPress={back} hitSlop={12} accessibilityLabel="뒤로">
           <Ionicons name="arrow-back" size={24} color={C.text} />
         </Pressable>
-        <Text style={s.title}>직원 급여 관리</Text>
+        <Text style={s.title}>{mode === 'work' ? '근무 관리' : '급여 관리'}</Text>
         <Pressable onPress={() => setVersion((v) => v + 1)} hitSlop={10} accessibilityLabel="새로고침">
           <Ionicons name="refresh" size={21} color={C.primary} />
         </Pressable>
@@ -146,8 +185,10 @@ export default function LiveOwnerPayroll({ storeId, onClose }: { storeId: number
             </Pressable>
           </View>
         </View>
-        <AttendanceSettings storeId={storeId} />
-        <Text style={s.hint}>출근일 기준 월별 기본급 예상이에요. 주휴·가산 수당과 공제는 별도 확인이 필요해요.</Text>
+        {mode === 'work' && <AttendanceSettings storeId={storeId} />}
+        {mode === 'pay' && (
+          <Text style={s.hint}>출근일 기준 월별 기본급 예상이에요. 주휴·가산 수당과 공제는 별도 확인이 필요해요.</Text>
+        )}
         {selected === null && search && (
           <TextInput style={s.input} value={query} onChangeText={setQuery} placeholder="직원 이름 검색" />
         )}
@@ -163,18 +204,50 @@ export default function LiveOwnerPayroll({ storeId, onClose }: { storeId: number
         ) : selected !== null ? (
           current ? (
             <>
-              <View style={s.card}>
-                <Text style={s.name}>{current.member.name}</Text>
-                <Text style={s.hint}>
-                  오늘 설정 시급: {current.member.hourlyWage == null ? '기본값' : `${won(current.member.hourlyWage)}원`}
-                </Text>
-                <Pressable style={s.button} onPress={() => setWage(true)}>
-                  <Text style={s.buttonText}>시급 설정·이력 및 기존 시급 확인</Text>
-                </Pressable>
-                <Summary entry={current} now={now} />
-                <PayrollSettlement storeId={storeId} memberId={current.member.memberId} period={period} />
-              </View>
-              {!current.error && (
+              <Pressable style={s.card} onPress={() => setSelected(null)} accessibilityLabel="직원 카드 접기">
+                <View style={s.monthRow}>
+                  <Text style={s.name}>{current.member.name}</Text>
+                  <Ionicons name="chevron-up" size={22} color={C.primary} />
+                </View>
+              </Pressable>
+              {mode === 'pay' && (
+                <View style={s.card}>
+                  <Text style={s.hint}>
+                    오늘 설정 시급:{' '}
+                    {current.member.hourlyWage == null ? '기본값' : `${won(current.member.hourlyWage)}원`}
+                  </Text>
+                  <Pressable style={s.button} onPress={() => setWage(true)}>
+                    <Text style={s.buttonText}>시급 설정·이력 및 기존 시급 확인</Text>
+                  </Pressable>
+                  <Summary entry={current} now={now} />
+                  <PayrollSettlement storeId={storeId} memberId={current.member.memberId} period={period} />
+                </View>
+              )}
+              {mode === 'work' && (
+                <View style={s.card}>
+                  <Text style={s.hint}>
+                    {month.getFullYear()}년 {month.getMonth() + 1}월 근무 일정
+                    {shifts ? ` ${shifts.length}일` : ''}
+                  </Text>
+                  {!shifts && !shiftError && <Text style={s.hint}>일정을 불러오는 중이에요.</Text>}
+                  {!!shiftError && <Text style={s.error}>{shiftError}</Text>}
+                  {shifts && !shifts.length && <Text style={s.hint}>이 달에 등록된 일정이 없어요.</Text>}
+                  {shifts?.map((shift) => {
+                    const [y, m, d] = shift.date.split('-').map(Number);
+                    return (
+                      <Text key={shift.date} style={s.line}>
+                        {m}/{d} ({WEEKDAYS[new Date(y, m - 1, d).getDay()]}) {shift.start} ~ {shift.end}
+                        {shift.end <= shift.start ? ' (다음 날)' : ''}
+                      </Text>
+                    );
+                  })}
+                  <Pressable style={s.button} onPress={() => setScheduleOpen(true)}>
+                    <Text style={s.buttonText}>근무 일정 등록·수정</Text>
+                  </Pressable>
+                </View>
+              )}
+              {mode === 'work' && current.error && <Text style={s.error}>근무 기록 조회 실패: {current.error}</Text>}
+              {mode === 'work' && !current.error && (
                 <>
                   <Text style={s.section}>상세 근무 내역</Text>
                   {!current.records.length && <Text style={s.empty}>이번 달 근무 기록이 없어요.</Text>}
@@ -276,8 +349,7 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fff' },
   header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 14 },
   title: { flex: 1, fontSize: 18, fontWeight: '700', color: C.text },
-  body: { padding: 20, paddingBottom: 36 },
-  monthRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  body: { padding: 20, paddingBottom: 36 },  monthRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   month: { fontSize: 22, fontWeight: '800', color: C.text },
   row: { flexDirection: 'row', gap: 6 },
   nav: { padding: 7, borderWidth: 1, borderColor: '#E4E2EC', borderRadius: 9 },

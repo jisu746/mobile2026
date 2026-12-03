@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Text, TextInput } from './font';
 import { api, errorText } from './api';
 import { C } from './ui';
@@ -45,23 +46,68 @@ export default function AttendanceSettings({ storeId }: { storeId: number }) {
   };
   return (
     <View style={{ marginVertical: 12 }}>
-      <Pressable onPress={() => setOpen((v) => !v)}>
-        <Text style={{ color: C.primary, fontSize: 14 }}>퇴근 누락 감지·자동 마감 설정 {open ? '접기' : '열기'}</Text>
+      <Pressable
+        accessibilityRole="button"
+        aria-expanded={open}
+        onPress={() => setOpen((v) => !v)}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          minHeight: 60,
+          paddingHorizontal: 12,
+          paddingVertical: 12,
+          borderWidth: 1,
+          borderColor: C.primary,
+          borderRadius: 14,
+          backgroundColor: '#F1F0F5',
+        }}
+      >
+        <View
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 10,
+            backgroundColor: C.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons name="alarm-outline" size={19} color="#fff" />
+        </View>
+        <Text style={{ flex: 1, fontSize: 15, lineHeight: 22, fontWeight: '700', color: C.primary }}>
+          퇴근 누락 감지·자동 마감 설정
+        </Text>
+        <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={20} color={C.primary} />
       </Pressable>
       {open && (
         <View style={{ padding: 14, borderWidth: 1, borderColor: '#D8D3E8', borderRadius: 14, marginTop: 10 }}>
-          <Text>일정이 없으면 출근 후 몇 시간부터 알릴까요? (4~48)</Text>
-          <TextInput style={input} keyboardType="number-pad" value={hours} onChangeText={setHours} />
-          <Text>예정 종료 후 유예 시간 (분)</Text>
+          <Text>근무 파트 미정 직원 미퇴근 알림(시간)</Text>
+          <TextInput
+            style={input}
+            keyboardType="number-pad"
+            value={hours}
+            onChangeText={setHours}
+            placeholder="4~48"
+            placeholderTextColor="#A3A1B0"
+          />
+          <Text>예정 종료 후 미퇴근 알림 (분)</Text>
           <TextInput style={input} keyboardType="number-pad" value={grace} onChangeText={setGrace} />
           <Text>예정 종료 시각으로 자동 퇴근 처리</Text>
           <Switch value={auto} onValueChange={setAuto} />
-          <Text style={{ fontSize: 12, lineHeight: 20, color: '#686373' }}>
-            기본은 알림만 보내요. 자동 처리를 켜면 등록된 일정이 있는 근무를 예정 종료 시각으로 마감해요. 일정이 없는
-            근무는 자동 마감하지 않아요. 직원에게 운영 기준을 안내하고 실제 근무시간과 다르면 정정해주세요.
-          </Text>
+
           <Pressable
+            accessibilityRole="button"
             disabled={busy || !policy}
+            style={{
+              height: 46,
+              marginTop: 16,
+              borderRadius: 12,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: C.primary,
+              opacity: busy || !policy ? 0.5 : 1,
+            }}
             onPress={async () => {
               if (!policy || busy) return;
               if (!/^\d+$/.test(hours) || !/^\d+$/.test(grace)) {
@@ -85,7 +131,7 @@ export default function AttendanceSettings({ storeId }: { storeId: number }) {
               }
             }}
           >
-            <Text style={{ color: C.primary, paddingVertical: 12 }}>{busy ? '저장 중…' : '설정 저장'}</Text>
+            <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>{busy ? '저장 중…' : '설정 저장'}</Text>
           </Pressable>
           <Text>{error}</Text>
         </View>

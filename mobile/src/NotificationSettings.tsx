@@ -4,6 +4,7 @@ import { Animated, BackHandler, Modal, Pressable, ScrollView, StyleSheet, View }
 import { Text } from './font';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from './ui';
+import TimeField, { normalizeTime } from './TimeField';
 import { registerPushDevice } from './pushRegistration';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -126,16 +127,6 @@ export default function NotificationSettings({
   ) => {
     void saveNext({ ...on, [id]: v });
   };
-  const changeTime = (field: 'quietStart' | 'quietEnd', delta: number) =>
-    setTimeDraft((current) => {
-      const [hour, minute] = current[field].split(':').map(Number),
-        minutes = (hour * 60 + minute + delta + 1440) % 1440;
-      return {
-        ...current,
-        [field]: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`,
-      };
-    });
-
   return (
     <View style={s.root}>
       <View style={s.header}>
@@ -249,20 +240,30 @@ export default function NotificationSettings({
         <View style={s.modalBackdrop}>
           <View style={s.modalCard}>
             <Text style={s.modalTitle}>방해 금지 시간</Text>
-            <View pointerEvents={saving ? 'none' : 'auto'}>
-              <TimeRow
+            <View pointerEvents={saving ? 'none' : 'auto'} style={s.timeRow}>
+              <TimeField
                 label="시작"
                 value={timeDraft.quietStart}
-                onChange={(delta) => changeTime('quietStart', delta)}
+                onChange={(quietStart) => setTimeDraft((d) => ({ ...d, quietStart }))}
               />
-              <TimeRow label="종료" value={timeDraft.quietEnd} onChange={(delta) => changeTime('quietEnd', delta)} />
+              <Text style={s.tilde}>~</Text>
+              <TimeField
+                label="종료"
+                value={timeDraft.quietEnd}
+                onChange={(quietEnd) => setTimeDraft((d) => ({ ...d, quietEnd }))}
+              />
             </View>
             {!!error && <Text style={[s.rowSub, { color: '#B3261E' }]}>{error}</Text>}
             <Pressable
               disabled={saving || !ready}
               style={[s.modalDone, (saving || !ready) && { opacity: 0.5 }]}
               onPress={() => {
-                void saveNext({ ...on, ...timeDraft }).then((saved) => {
+                // 직접 입력한 시각을 HH:mm 으로 맞춘 뒤 저장한다
+                const quietStart = normalizeTime(timeDraft.quietStart),
+                  quietEnd = normalizeTime(timeDraft.quietEnd);
+                if (!quietStart || !quietEnd) return setError('시각을 00:00~23:59 로 입력해 주세요.');
+                setTimeDraft({ quietStart, quietEnd });
+                void saveNext({ ...on, quietStart, quietEnd }).then((saved) => {
                   if (saved) setTimeEditorOpen(false);
                 });
               }}
@@ -275,21 +276,6 @@ export default function NotificationSettings({
           </View>
         </View>
       </Modal>
-    </View>
-  );
-}
-
-function TimeRow({ label, value, onChange }: { label: string; value: string; onChange: (delta: number) => void }) {
-  return (
-    <View style={s.timeRow}>
-      <Text style={s.rowTitle}>{label}</Text>
-      <Pressable accessibilityLabel={`${label} 시간 30분 앞당기기`} style={s.timeButton} onPress={() => onChange(-30)}>
-        <Ionicons name="remove" size={18} color={C.primary} />
-      </Pressable>
-      <Text style={s.timeValue}>{value}</Text>
-      <Pressable accessibilityLabel={`${label} 시간 30분 늦추기`} style={s.timeButton} onPress={() => onChange(30)}>
-        <Ionicons name="add" size={18} color={C.primary} />
-      </Pressable>
     </View>
   );
 }
@@ -398,16 +384,8 @@ const s = StyleSheet.create({
     padding: 20,
   },
   modalTitle: { fontSize: 18, fontWeight: '700', color: C.text, marginBottom: 14 },
-  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52 },
-  timeButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#ECEAF7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timeValue: { width: 54, textAlign: 'center', fontSize: 16, fontWeight: '700', color: C.text },
+  timeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  tilde: { fontSize: 14, lineHeight: 44, color: '#686373' },
   modalDone: {
     marginTop: 16,
     height: 44,

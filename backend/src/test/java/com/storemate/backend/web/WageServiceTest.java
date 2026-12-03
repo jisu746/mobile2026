@@ -22,6 +22,7 @@ class WageServiceTest {
         when(rates.findByMemberAndEffectiveFrom(eq(member),any())).thenAnswer(a->Optional.ofNullable(history.get(a.getArgument(1))));
         when(rates.findByMemberOrderByEffectiveFromDesc(member)).thenAnswer(a->new ArrayList<>(history.descendingMap().values()));
         when(rates.save(any())).thenAnswer(a->{WageRate r=a.getArgument(0);history.put(r.getEffectiveFrom(),r);return r;});
+        doAnswer(a->{history.remove(((WageRate)a.getArgument(0)).getEffectiveFrom());return null;}).when(rates).delete(any());
         service=new WageService(rates,members);
     }
     @Test void currentConfiguredRateRemainsBeforeFirstDatedChange(){assertEquals(12000,service.resolve(member,LocalDate.now()).amount());}
@@ -45,5 +46,24 @@ class WageServiceTest {
         assertThrows(IllegalStateException.class,()->work.assignWage(18000,"CONFIRMED",owner));
     }
     @Test void oldRecordsStayUnknownUntilExplicitConfirmation(){var work=new WorkSession(mock(Account.class),mock(Store.class));assertNull(work.getHourlyWage());service.schedule(member,owner,18000,LocalDate.now());assertNull(work.getHourlyWage());work.assignWage(11000,"CONFIRMED",owner);assertEquals(11000,work.getHourlyWage());assertEquals("CONFIRMED",work.getWageSource());}
+    @Test void cancellingScheduledRateRestoresThePreviousOne(){
+        var today=LocalDate.now();service.schedule(member,owner,14000,today.plusDays(1));service.schedule(member,owner,16000,today.plusDays(3));
+        service.cancel(member,today.plusDays(3));
+        assertEquals(14000,service.resolve(member,today.plusDays(5)).amount());
+        service.cancel(member,today.plusDays(1));
+        assertEquals(12000,service.resolve(member,today.plusDays(5)).amount());
+        assertEquals(1,history.size());
+    }
+    @Test void todayAndPastRatesCannotBeCancelled(){
+        var today=LocalDate.now();service.schedule(member,owner,14000,today);
+        assertThrows(ApiException.class,()->service.cancel(member,today));
+        assertThrows(ApiException.class,()->service.cancel(member,today.minusDays(1)));
+        assertThrows(ApiException.class,()->service.cancel(member,null));
+        assertEquals(14000,service.resolve(member,today).amount());
+    }
+    @Test void cancellingMissingRateFails(){
+        var error=assertThrows(ApiException.class,()->service.cancel(member,LocalDate.now().plusDays(4)));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND,error.getStatus());
+    }
     @Test void historyReturnsCurrentAndFutureSeparately(){service.schedule(member,owner,15000,LocalDate.now().plusDays(1));var result=service.history(member);assertEquals(12000,result.currentHourlyWage());assertEquals(2,result.history().size());}
 }

@@ -53,7 +53,6 @@ public class WorkController {
         if(accounts!=null)accounts.findLockedByUsername(account.getUsername()).orElseThrow(()->new ApiException(HttpStatus.UNAUTHORIZED,"로그인을 다시 해주세요"));
         Store s = access.requireMember(account, storeId);
         if (account.getRole() != Role.STAFF) throw new ApiException(HttpStatus.FORBIDDEN, "직원만 출근할 수 있어요");
-        StoreDetailsController.checkLocation(s,r);
         if (!anyQr && (r.code() == null || !s.getInviteCode().equalsIgnoreCase(r.code().trim())))
             throw new ApiException(HttpStatus.BAD_REQUEST, "이 매장의 출근 QR이 아니에요");
         // 다른 매장에서 근무 중이면 출근할 수 없다 (같은 매장에서 이미 출근 중이면 아래에서 그대로 돌려준다)

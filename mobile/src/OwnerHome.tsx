@@ -1,4 +1,3 @@
-import ShiftSummary from './ShiftSummary';
 import NotificationBell from './NotificationBell';
 import { api } from './api';
 // 사장님 홈 화면 (업무 진행률, 근무 현황)과 하단 탭 연결
@@ -47,32 +46,31 @@ export default function OwnerHome({
     beforeClockIn: boolean,
     onEmployeeRequests?: () => void,
     onEmployees?: () => void,
-    onPayroll?: () => void,
     onContracts?: () => void,
+    onWork?: () => void,
+    onPayroll?: () => void,
   ) => ReactNode;
   onSwitchStore: () => void;
 }) {
   const [tab, setTab] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
-  const [staffPage, setStaffPage] = useState<'requests' | 'employees' | null>(null);
-  const [payrollOpen, setPayrollOpen] = useState(false);
-  const [contractsOpen, setContractsOpen] = useState(false);
+  const [page, setPage] = useState<'requests' | 'employees' | 'contracts' | 'work' | 'pay' | null>(null);
   const onBell = () => setNotifOpen(true);
 
-  if (staffPage === 'requests')
+  if (page === 'requests')
     return (
       <OwnerStaffRequests
         storeId={store.id ?? 0}
         inviteCode={store.inviteCode}
         storeName={store.name}
-        onBack={() => setStaffPage(null)}
+        onBack={() => setPage(null)}
       />
     );
-  if (staffPage === 'employees')
-    return <OwnerStaffManagement storeId={store.id ?? 0} onBack={() => setStaffPage(null)} />;
-  if (payrollOpen) return <LiveOwnerPayroll storeId={store.id ?? 0} onClose={() => setPayrollOpen(false)} />;
-  if (contractsOpen) return <OwnerContracts storeId={store.id ?? 0} onBack={() => setContractsOpen(false)} />;
+  if (page === 'employees') return <OwnerStaffManagement storeId={store.id ?? 0} onBack={() => setPage(null)} />;
+  if (page === 'contracts') return <OwnerContracts storeId={store.id ?? 0} onBack={() => setPage(null)} />;
+  if (page === 'work' || page === 'pay')
+    return <LiveOwnerPayroll storeId={store.id ?? 0} mode={page} onClose={() => setPage(null)} />;
   if (notifOpen)
     return (
       <Notifications
@@ -100,10 +98,11 @@ export default function OwnerHome({
           onBell,
           () => setRecordsOpen(true),
           false,
-          () => setStaffPage('requests'),
-          () => setStaffPage('employees'),
-          () => setPayrollOpen(true),
-          () => setContractsOpen(true),
+          () => setPage('requests'),
+          () => setPage('employees'),
+          () => setPage('contracts'),
+          () => setPage('work'),
+          () => setPage('pay'),
         )
       ) : (
         <View style={s.empty}>
@@ -128,7 +127,7 @@ function Dashboard({
   onBell: () => void;
 }) {
   const { tasks, done, error, reload } = useTasks(storeId);
-  const [detail, setDetail] = useState<'pending' | 'register' | 'handovers' | 'staff' | 'summary' | null>(null);
+  const [detail, setDetail] = useState<'pending' | 'register' | 'handovers' | 'staff' | null>(null);
   const onEntriesChange = useCallback(() => reload(), [reload]);
   const [planned, setPlanned] = useState<
     { memberId: number; name: string; start: string; end: string; working: boolean }[]
@@ -254,10 +253,6 @@ function Dashboard({
           <Ionicons name="chevron-forward" size={20} color={C.text} />
         </Pressable>
 
-        <Pressable style={[s.card, s.detail]} onPress={() => setDetail('summary')}>
-          <Text style={s.todoTitle}>교대 요약</Text>
-          <Ionicons name="chevron-forward" size={20} color={C.text} />
-        </Pressable>
         <Pressable style={[s.card, s.detail]} onPress={() => setDetail('handovers')}>
           <Text style={s.todoTitle}>인수인계 목록·관리</Text>
           <Ionicons name="chevron-forward" size={20} color={C.text} />
@@ -286,9 +281,7 @@ function Dashboard({
       <Modal visible={detail !== null} animationType="slide" onRequestClose={() => setDetail(null)}>
         <View style={s.root}>
           <View style={s.modalFrame}>
-            {detail === 'summary' ? (
-              <ShiftSummary storeId={storeId} owner onBack={() => setDetail(null)} />
-            ) : detail === 'staff' ? (
+            {detail === 'staff' ? (
               <View style={s.root}>
                 <View style={s.pendingHeader}>
                   <Pressable onPress={() => setDetail(null)} accessibilityLabel="뒤로">

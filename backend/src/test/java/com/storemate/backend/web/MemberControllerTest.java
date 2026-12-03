@@ -39,6 +39,18 @@ class MemberControllerTest {
         assertEquals("staff1", result.username());
     }
 
+    @Test void cancelsScheduledWageForThatEmployee() {
+        var day = java.time.LocalDate.now().plusDays(3);
+        controller.cancelWage(owner, 3L, 8L, day.toString());
+        verify(wages).cancel(member, day);
+    }
+
+    @Test void rejectsBadWageDateWithoutCancelling() {
+        var error = assertThrows(ApiException.class, () -> controller.cancelWage(owner, 3L, 8L, "내일"));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatus());
+        verify(wages, never()).cancel(any(), any());
+    }
+
     @Test void rejectsBlankPartWithoutChangingMembership() {
         var error = assertThrows(ApiException.class,
                 () -> controller.setPart(owner, 3L, 8L, new Dto.WorkPartRequest(" ")));

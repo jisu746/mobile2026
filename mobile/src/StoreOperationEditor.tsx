@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, TextInput } from './font';
 import { C } from './ui';
+import TimeField, { normalizeTime } from './TimeField';
 import { getStoreSetupSettings, saveStoreSetupSettings, StoreSetupSettings } from './storeSetupRepository';
 import { errorText } from './api';
 export default function StoreOperationEditor({ storeId }: { storeId: number }) {
@@ -47,6 +48,16 @@ export default function StoreOperationEditor({ storeId }: { storeId: number }) {
     fontFamily: 'sans-serif',
   };
   const link = { fontSize: 13, lineHeight: 20, color: C.primary, paddingVertical: 10 };
+  const button = {
+    flex: 1,
+    height: 46,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 4,
+    borderRadius: 12,
+  };
+  const outline = { borderWidth: 1, borderColor: C.primary, backgroundColor: '#fff' };
   return (
     <View style={{ marginTop: 12 }}>
       <Pressable
@@ -92,50 +103,68 @@ export default function StoreOperationEditor({ storeId }: { storeId: number }) {
               <TextInput style={input} keyboardType="number-pad" value={days} onChangeText={setDays} />
               <Text>재고 부족 기본 기준 (개 이하)</Text>
               <TextInput style={input} keyboardType="number-pad" value={count} onChangeText={setCount} />
-              <Text style={{ fontSize: 12, lineHeight: 20, marginTop: 8 }}>
-                서버에서 매일 오전 9시(한국 시간)에 알림을 만들어요. 품목별 적정 재고가 있으면 그 기준을 먼저 사용해요.
-              </Text>
+              
+              <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, marginTop: 20 }}>근무 파트</Text>
               {data.workParts.map((p, i) => (
-                <View key={p.id} style={{ marginTop: 12 }}>
+                <View
+                  key={p.id}
+                  style={{ marginTop: 10, borderWidth: 1, borderColor: '#E4E2EC', borderRadius: 12, padding: 12 }}
+                >
                   <TextInput
-                    style={input}
+                    accessibilityLabel={`파트 ${i + 1} 이름`}
+                    style={[input, { marginTop: 0 }]}
                     value={p.name}
                     onChangeText={(name) =>
                       setData({ ...data, workParts: data.workParts.map((v, n) => (n === i ? { ...v, name } : v)) })
                     }
                     placeholder="파트 이름"
                   />
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TextInput
-                      style={[input, { flex: 1 }]}
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 10 }}>
+                    <TimeField
+                      label="시작"
                       value={p.start}
-                      onChangeText={(start) =>
+                      onChange={(start) =>
                         setData({ ...data, workParts: data.workParts.map((v, n) => (n === i ? { ...v, start } : v)) })
                       }
-                      placeholder="시작 HH:mm"
-                      maxLength={5}
                     />
-                    <TextInput
-                      style={[input, { flex: 1 }]}
+                    <Text style={{ lineHeight: 44, color: '#686373' }}>~</Text>
+                    <TimeField
+                      label="종료"
+                      allow24
                       value={p.end}
-                      onChangeText={(end) =>
+                      onChange={(end) =>
                         setData({ ...data, workParts: data.workParts.map((v, n) => (n === i ? { ...v, end } : v)) })
                       }
-                      placeholder="종료 HH:mm"
-                      maxLength={5}
                     />
                   </View>
                   {data.workParts.length > 1 && (
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`파트 ${i + 1} 삭제`}
                       onPress={() => setData({ ...data, workParts: data.workParts.filter((_, n) => n !== i) })}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        height: 40,
+                        marginTop: 12,
+                        borderRadius: 10,
+                        backgroundColor: '#FDECEA',
+                        borderWidth: 1,
+                        borderColor: '#F3B9B3',
+                      }}
                     >
-                      <Text style={link}>파트 제외</Text>
+                      <Ionicons name="trash-outline" size={16} color="#D93025" />
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#D93025' }}>파트 삭제</Text>
                     </Pressable>
                   )}
                 </View>
               ))}
-              {data.workParts.length < 20 && (
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
                 <Pressable
+                  accessibilityRole="button"
+                  disabled={data.workParts.length >= 20}
                   onPress={() =>
                     setData({
                       ...data,
@@ -145,36 +174,54 @@ export default function StoreOperationEditor({ storeId }: { storeId: number }) {
                       ],
                     })
                   }
+                  style={[button, outline, data.workParts.length >= 20 && { opacity: 0.4 }]}
                 >
-                  <Text style={link}>근무 파트 추가</Text>
+                  <Ionicons name="add" size={18} color={C.primary} />
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: C.primary }}>근무 파트 추가</Text>
                 </Pressable>
-              )}
-              <Pressable
-                disabled={busy}
-                onPress={async () => {
-                  if (busy) return;
-                  if (!/^\d+$/.test(days) || !/^\d+$/.test(count)) {
-                    setMessage('알림 기준은 정수로 입력해주세요.');
-                    return;
-                  }
-                  setBusy(true);
-                  try {
-                    const saved = await saveStoreSetupSettings(storeId, {
-                      ...data,
-                      expirationAlertDays: Number(days),
-                      lowStockThresholdCount: Number(count),
-                    });
-                    setData(saved);
-                    setMessage('매장 계정에 저장했어요.');
-                  } catch (e) {
-                    setMessage(errorText(e, '저장 실패'));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <Text style={link}>{busy ? '저장 중…' : '매장 설정 저장'}</Text>
-              </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={async () => {
+                    if (busy) return;
+                    if (!/^\d+$/.test(days) || !/^\d+$/.test(count)) {
+                      setMessage('알림 기준은 정수로 입력해주세요.');
+                      return;
+                    }
+                    // 직접 입력한 시각을 HH:mm 으로 맞춘다. 틀린 파트가 있으면 저장하지 않는다
+                    const workParts = [];
+                    for (const [i, part] of data.workParts.entries()) {
+                      const start = normalizeTime(part.start),
+                        end = normalizeTime(part.end, true);
+                      if (!start || !end) {
+                        setMessage(`파트 ${i + 1}의 시각을 00:00~24:00 로 입력해주세요.`);
+                        return;
+                      }
+                      workParts.push({ ...part, start, end });
+                    }
+                    setBusy(true);
+                    try {
+                      const saved = await saveStoreSetupSettings(storeId, {
+                        ...data,
+                        workParts,
+                        expirationAlertDays: Number(days),
+                        lowStockThresholdCount: Number(count),
+                      });
+                      setData(saved);
+                      setMessage('매장 계정에 저장했어요.');
+                    } catch (e) {
+                      setMessage(errorText(e, '저장 실패'));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  style={[button, { backgroundColor: C.primary }, busy && { opacity: 0.5 }]}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>
+                    {busy ? '저장 중…' : '매장 설정 저장'}
+                  </Text>
+                </Pressable>
+              </View>
               <Pressable
                 disabled={busy}
                 onPress={async () => {

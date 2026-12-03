@@ -142,8 +142,9 @@ export default function App() {
     beforeClockIn: boolean,
     onEmployeeRequests?: () => void,
     onEmployees?: () => void,
-    onPayroll?: () => void,
     onContracts?: () => void,
+    onWork?: () => void,
+    onPayroll?: () => void,
   ) =>
     account && (
       <Profile
@@ -157,8 +158,9 @@ export default function App() {
         beforeClockIn={beforeClockIn}
         onEmployeeRequests={onEmployeeRequests ?? (() => {})}
         onEmployees={onEmployees ?? (() => {})}
-        onPayroll={onPayroll ?? (() => {})}
         onContracts={onContracts ?? (() => {})}
+        onWork={onWork ?? (() => {})}
+        onPayroll={onPayroll ?? (() => {})}
         onSaveProfile={async ({ name, birth, storeName }) => {
           if (!account) throw new Error('다시 로그인해 주세요.');
           const store = account.stores[account.current];
