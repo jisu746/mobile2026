@@ -186,9 +186,6 @@ export default function LiveOwnerPayroll({
           </View>
         </View>
         {mode === 'work' && <AttendanceSettings storeId={storeId} />}
-        {mode === 'pay' && (
-          <Text style={s.hint}>출근일 기준 월별 기본급 예상이에요. 주휴·가산 수당과 공제는 별도 확인이 필요해요.</Text>
-        )}
         {selected === null && search && (
           <TextInput style={s.input} value={query} onChangeText={setQuery} placeholder="직원 이름 검색" />
         )}
@@ -331,7 +328,9 @@ export default function LiveOwnerPayroll({
 }
 function Summary({ entry, now }: { entry: Entry; now: Date }) {
   if (entry.error) return <Text style={s.error}>근무 기록 조회 실패: {entry.error}</Text>;
-  const pay = payrollSummary(entry.records, now);
+  const done = entry.records.filter((record) => record.clockOut);
+  const pay = payrollSummary(done, now);
+  const active = entry.records.length - done.length;
   return (
     <>
       <Text style={s.line}>
@@ -341,7 +340,7 @@ function Summary({ entry, now }: { entry: Entry; now: Date }) {
         <Text style={s.hint}>확인된 기록 기본급 예상</Text>
         <Text style={s.amount}>{won(pay.pay)}원</Text>
       </View>
-      {!!pay.active && <Text style={s.hint}>근무 중 {pay.active}건 포함 · 조회 시점 기준</Text>}
+      {!!active && <Text style={s.hint}>근무 중 {active}건 제외</Text>}
     </>
   );
 }

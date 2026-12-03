@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Switch, View } from 'react-native';
+import { Platform, Pressable, Switch, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Text, TextInput } from './font';
 import { api, errorText } from './api';
 import { C } from './ui';
@@ -38,6 +39,10 @@ const kinds = [
   ['OTHER', '기타 지급'],
 ];
 const won = (n: number) => n.toLocaleString('ko-KR') + '원';
+const periodNow = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
 export default function PayrollSettlement({
   storeId,
   memberId,
@@ -49,9 +54,7 @@ export default function PayrollSettlement({
   period: string;
   initiallyOpen?: boolean;
 }) {
-  const working = useRef(false),
-    key = useRef(''),
-    lastPayload = useRef('');
+  const working = useRef(false);
   const owner = memberId !== undefined;
   const path = owner ? `/api/stores/${storeId}/staff/${memberId}/payroll` : `/api/stores/${storeId}/payroll/me`;
   const [data, setData] = useState<Summary | null>(null),
@@ -59,14 +62,7 @@ export default function PayrollSettlement({
     [busy, setBusy] = useState(false),
     [open, setOpen] = useState(initiallyOpen),
     [version, setVersion] = useState(0);
-  const [kind, setKind] = useState('WEEKLY'),
-    [reason, setReason] = useState(''),
-    [amount, setAmount] = useState(''),
-    [hours, setHours] = useState(''),
-    [rate, setRate] = useState(''),
-    [factor, setFactor] = useState('1'),
-    [formula, setFormula] = useState(false),
-    [confirmed, setConfirmed] = useState(false),
+  const [confirmed, setConfirmed] = useState(false),
     [cancelId, setCancelId] = useState<number | null>(null),
     [cancelReason, setCancelReason] = useState('');
   useEffect(() => {
@@ -92,20 +88,9 @@ export default function PayrollSettlement({
     setBusy(true);
     setError('');
     try {
-      if (suffix === '/entries') {
-        const serialized = JSON.stringify(payload);
-        if (lastPayload.current !== serialized) {
-          lastPayload.current = serialized;
-          key.current = 'payroll-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-        }
-        payload = { ...(payload as object), clientKey: key.current };
-      }
       setData(await api<Summary>('POST', `${path}${suffix}?month=${period}`, payload));
-      setReason('');
-      setAmount('');
       setCancelId(null);
       setCancelReason('');
-      lastPayload.current = '';
     } catch (e) {
       setError(errorText(e, '급여 저장 실패'));
     } finally {
@@ -128,14 +113,43 @@ export default function PayrollSettlement({
   const link = { fontSize: 13, lineHeight: 21, color: C.primary, paddingVertical: 10 };
   const note = { fontSize: 12, lineHeight: 20, color: '#686373' };
   return (
-    <View style={{ marginTop: 14, borderWidth: 1, borderColor: '#E4E2EC', borderRadius: 16, padding: 14 }}>
-      <Pressable onPress={() => setOpen((v) => !v)}>
-        <Text style={{ fontSize: 15, fontWeight: '700', color: C.primary }}>
-          수당·공제·급여 명세 {open ? '접기' : '열기'}
+    <View style={{ marginTop: 14 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((v) => !v)}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingHorizontal: 12,
+          minHeight: 60,
+          paddingVertical: 12,
+          borderWidth: 1,
+          borderColor: '#E4E2EC',
+          borderRadius: 14,
+          backgroundColor: '#fff',
+        }}
+      >
+        <View
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 10,
+            backgroundColor: '#F1F0F5',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons name="receipt-outline" size={18} color={C.primary} />
+        </View>
+        <Text style={{ flex: 1, fontSize: 15, lineHeight: 22, fontWeight: '700', color: C.text }}>
+          수당·공제·급여 명세
         </Text>
+        <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={20} color="#5E5C6B" />
       </Pressable>
       {open && (
-        <>
+        <View style={{ marginTop: 10, borderWidth: 1, borderColor: '#E4E2EC', borderRadius: 14, padding: 14 }}>
           {!!error && (
             <>
               <Text style={{ color: '#B3261E', fontSize: 12, lineHeight: 20 }}>{error}</Text>
@@ -222,109 +236,13 @@ export default function PayrollSettlement({
                   확정: {data.finalizedBy} · {data.finalizedAt?.replace('T', ' ')}
                 </Text>
               ) : (
-                owner && (
+                owner &&
+                period < periodNow() && (
                   <>
-                    <Text style={{ fontSize: 14, fontWeight: '700', marginTop: 18 }}>
-                      수당·공제 또는 시급 차액 추가
-                    </Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                      {kinds.map((k) => (
-                        <Pressable
-                          key={k[0]}
-                          onPress={() => setKind(k[0])}
-                          style={{
-                            padding: 10,
-                            marginRight: 6,
-                            borderWidth: 1,
-                            borderColor: C.primary,
-                            borderRadius: 12,
-                            marginTop: 10,
-                            backgroundColor: kind === k[0] ? C.primary : '#fff',
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, color: kind === k[0] ? '#fff' : C.primary }}>{k[1]}</Text>
-                        </Pressable>
-                      ))}
-                    </ScrollView>
-                    <TextInput
-                      style={input}
-                      value={reason}
-                      onChangeText={setReason}
-                      maxLength={200}
-                      placeholder="계산 사유·대상 기간·공제 근거"
-                    />
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text style={note}>시간 × 시급 × 배율로 계산</Text>
-                      <Switch value={formula} onValueChange={setFormula} />
-                    </View>
-                    {formula ? (
-                      <>
-                        <TextInput
-                          style={input}
-                          value={hours}
-                          onChangeText={setHours}
-                          keyboardType="decimal-pad"
-                          placeholder="확인한 대상 시간 (예: 4)"
-                        />
-                        <TextInput
-                          style={input}
-                          value={rate}
-                          onChangeText={setRate}
-                          keyboardType="number-pad"
-                          placeholder="적용 시급 (원)"
-                        />
-                        <TextInput
-                          style={input}
-                          value={factor}
-                          onChangeText={setFactor}
-                          keyboardType="decimal-pad"
-                          placeholder="지급 배율 (추가 가산분만 입력)"
-                        />
-                        <Text style={note}>
-                          예: 기본급에 포함된 시간의 추가 50%분만 지급한다면 배율 0.5. 주휴 대상 시간 등은 확인한 값을
-                          입력해주세요.
-                        </Text>
-                      </>
-                    ) : (
-                      <TextInput
-                        style={input}
-                        value={amount}
-                        onChangeText={setAmount}
-                        keyboardType="numbers-and-punctuation"
-                        placeholder="확인한 금액 (시급 정정 차감은 음수)"
-                      />
-                    )}
-                    <Pressable
-                      disabled={busy || !reason.trim()}
-                      onPress={() => {
-                        const decimal = /^\d+(\.\d{1,4})?$/;
-                        if (
-                          (formula && (!decimal.test(hours) || !/^\d+$/.test(rate) || !decimal.test(factor))) ||
-                          (!formula && !/^-?\d+$/.test(amount))
-                        ) {
-                          setError('금액 또는 시간·시급·배율을 숫자로 입력해주세요.');
-                          return;
-                        }
-                        void run(
-                          '/entries',
-                          formula
-                            ? { kind, reason, hours: Number(hours), hourlyWage: Number(rate), factor: Number(factor) }
-                            : { kind, reason, amount: Number(amount) },
-                        );
-                      }}
-                    >
-                      <Text style={link}>{busy ? '저장 중…' : '계산 항목 저장'}</Text>
-                    </Pressable>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
                       <Switch value={confirmed} onValueChange={setConfirmed} />
-                      <Text style={{ ...note, flex: 1 }}>
-                        실제 근무·휴게·시급·수당 대상·공제 근거를 모두 확인했어요.
-                      </Text>
+                      <Text style={{ ...note, flex: 1 }}>급여 내용을 확인했어요.</Text>
                     </View>
-                    <Text style={note}>
-                      월이 끝나고 퇴근하지 않은 근무가 없어야 확정할 수 있어요. 확정 후에는 이 명세의 금액을 바꿀 수
-                      없어요.
-                    </Text>
                     <Pressable
                       disabled={busy || !confirmed}
                       onPress={() =>
@@ -342,7 +260,7 @@ export default function PayrollSettlement({
               )}
             </>
           )}
-        </>
+        </View>
       )}
     </View>
   );

@@ -92,16 +92,10 @@ export async function updateProfile(input: {
   birth: string;
   expectedName: string;
   expectedBirth: string;
-  storeId?: number;
-  storeName?: string;
-  expectedStoreName?: string;
 }) {
   const updated = await api<AccountView>('PUT', '/api/me', input);
   return toAccount(updated);
 }
-
-export const updateStoreName = (storeId: number, name: string) =>
-  api<StoreView>('PUT', `/api/stores/${storeId}/name`, { name }).then(toStore);
 
 // 저장된 토큰으로 로그인 상태를 되살린다. 토큰이 만료됐으면 지우고, 서버가 꺼져 있으면 로그인 화면으로 보낸다.
 export async function session() {

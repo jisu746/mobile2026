@@ -161,18 +161,18 @@ export default function App() {
         onContracts={onContracts ?? (() => {})}
         onWork={onWork ?? (() => {})}
         onPayroll={onPayroll ?? (() => {})}
-        onSaveProfile={async ({ name, birth, storeName }) => {
+        onStoreSaved={async () => {
+          const { acc } = await auth.refresh();
+          setAccount((current) => (current ? { ...acc, current: current.current } : current));
+        }}
+        onSaveProfile={async ({ name, birth }) => {
           if (!account) throw new Error('다시 로그인해 주세요.');
-          const store = account.stores[account.current];
           const updated = await auth.updateProfile({
             username: userId,
             name,
             birth,
             expectedName: account.name,
             expectedBirth: account.birth ?? '',
-            ...(account.role === 'owner' && store && storeName !== undefined
-              ? { storeId: store.id, storeName, expectedStoreName: store.baseName ?? store.name }
-              : {}),
           });
           setAccount((current) => (current === account ? updated : current));
         }}

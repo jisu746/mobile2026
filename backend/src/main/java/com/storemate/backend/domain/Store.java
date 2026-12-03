@@ -59,7 +59,6 @@ public class Store {
 
     public Long getId() { return id; }
     public String getName() { return name; }
-    public void rename(String name) { this.name=name; }
     public String getType() { return type; }
     public String getBranch() { return branch; }
     public String getAddress() { return address; }

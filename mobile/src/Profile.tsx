@@ -11,7 +11,6 @@ import NotificationSettings from './NotificationSettings';
 import ChangePassword from './ChangePassword';
 import StoreOperationEditor from './StoreOperationEditor';
 import { C } from './ui';
-import type { Store } from './auth';
 import { getMyContractStatus } from './contracts';
 import StaffContractScreen from './StaffContract';
 import { hoursByDay, hr, listSessions, useMe, won } from './work';
@@ -32,7 +31,8 @@ type Props = {
   onContracts: () => void;
   onWork: () => void;
   onPayroll: () => void;
-  onSaveProfile: (values: { name: string; birth: string; storeName?: string }) => Promise<void>;
+  onSaveProfile: (values: { name: string; birth: string }) => Promise<void>;
+  onStoreSaved: () => Promise<void>;
 };
 
 const dot = (d: Date) =>
@@ -53,6 +53,7 @@ export default function Profile({
   onWork,
   onPayroll,
   onSaveProfile,
+  onStoreSaved,
 }: Props) {
   const owner = acc.role === 'owner';
   const [switching, setSwitching] = useState(false);
@@ -106,8 +107,6 @@ export default function Profile({
     };
   }, [owner, store?.id]);
 
-  if (changingPassword)
-    return <ChangePassword username={id} onBack={() => setChangingPassword(false)} onLogout={onLogout} />;
   // 직원: MY 의 근로계약서 메뉴에 '새 계약서' 표시. 출근 전에는 모든 업장, 근무 중에는 현재 업장
   const contractStores = beforeClockIn ? acc.stores : store ? [store] : [];
   const contractKey = contractStores.map((st) => st.id).join(',');
@@ -143,11 +142,12 @@ export default function Profile({
         onBack={() => setShowNotificationSettings(false)}
       />
     );
+  if (changingPassword)
+    return <ChangePassword username={id} onBack={() => setChangingPassword(false)} onLogout={onLogout} />;
   if (editingProfile)
     return (
       <ProfileEditScreen
         acc={acc}
-        store={owner ? store : undefined}
         onBack={() => setEditingProfile(false)}
         onSave={onSaveProfile}
       />
@@ -282,7 +282,7 @@ export default function Profile({
 
           <Text style={[s.section, s.ownerSettings]}>앱 설정</Text>
           <StoreOperationEditor storeId={storeId} />
-          <StoreDetailsEditor storeId={storeId} />
+          <StoreDetailsEditor storeId={storeId} onSaved={onStoreSaved} />
           <View style={[s.card, { marginTop: 12 }]}>
             <MenuRow
               icon="notifications-outline"
@@ -368,18 +368,15 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 
 function ProfileEditScreen({
   acc,
-  store,
   onBack,
   onSave,
 }: {
   acc: Account;
-  store?: Store;
   onBack: () => void;
   onSave: Props['onSaveProfile'];
 }) {
   const [name, setName] = useState(acc.name);
   const [birth, setBirth] = useState(initialBirthInput(acc.birth));
-  const [storeName, setStoreName] = useState(store?.baseName ?? store?.name ?? '');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [formError, setFormError] = useState('');
@@ -394,16 +391,12 @@ function ProfileEditScreen({
       setFormError(errorText(e, '이름과 생년월일을 확인해 주세요.'));
       return;
     }
-    if (store && !storeName.trim()) {
-      setFormError('매장 이름을 입력해 주세요.');
-      return;
-    }
     working.current = true;
     setSaving(true);
     setSaved(false);
     setFormError('');
     try {
-      await onSave({ name: cleanName, birth, ...(store ? { storeName: storeName.trim() } : {}) });
+      await onSave({ name: cleanName, birth });
       setSaved(true);
       setTimeout(onBack, 2200);
     } catch (error) {
@@ -449,20 +442,6 @@ function ProfileEditScreen({
             maxLength={10}
           />
         </EditField>
-        {store && (
-          <EditField label="매장 이름">
-            <ProfileInput
-              value={storeName}
-              onChangeText={(value) => {
-                setStoreName(value);
-                setSaved(false);
-                setFormError('');
-              }}
-              placeholder="매장 이름"
-              maxLength={50}
-            />
-          </EditField>
-        )}
         {!!formError && <Text style={s.editError}>{formError}</Text>}
         <Pressable
           disabled={saving}

@@ -10,9 +10,9 @@ import java.util.Objects;
 
 @RestController
 public class ProfileController {
- private final EntityManager em;private final StoreAccess access;private final AccountViews views;
- public ProfileController(EntityManager em,StoreAccess access,AccountViews views){this.em=em;this.access=access;this.views=views;}
- public record Update(String username,String name,String birth,String expectedName,String expectedBirth,Long storeId,String storeName,String expectedStoreName){}
+ private final EntityManager em;private final AccountViews views;
+ public ProfileController(EntityManager em,AccountViews views){this.em=em;this.views=views;}
+ public record Update(String username,String name,String birth,String expectedName,String expectedBirth){}
  static String birth(String value){
   try{if(value==null||!value.matches("\\d{8}"))throw new IllegalArgumentException();
    LocalDate date=LocalDate.parse(value,DateTimeFormatter.ofPattern("uuuuMMdd").withResolverStyle(ResolverStyle.STRICT));
@@ -26,14 +26,6 @@ public class ProfileController {
   Account account=em.find(Account.class,caller.getId(),LockModeType.PESSIMISTIC_WRITE);
   if(account==null)throw new ApiException(HttpStatus.UNAUTHORIZED,"다시 로그인해주세요");
   if(!Objects.equals(account.getName(),r.expectedName())||!Objects.equals(account.getBirth()==null?"":account.getBirth(),r.expectedBirth()))throw new ApiException(HttpStatus.CONFLICT,"프로필이 변경됐어요. 다시 로그인한 뒤 수정해주세요");
-  Store store=null;String storeName=null;
-  if(r.storeName()!=null){
-   if(r.storeId()==null)throw new ApiException(HttpStatus.BAD_REQUEST,"매장을 선택해주세요");
-   access.requireOwner(account,r.storeId());store=em.find(Store.class,r.storeId(),LockModeType.PESSIMISTIC_WRITE);
-   if(store==null)throw new ApiException(HttpStatus.NOT_FOUND,"매장을 찾을 수 없어요");
-   if(!Objects.equals(store.getName(),r.expectedStoreName()))throw new ApiException(HttpStatus.CONFLICT,"매장 이름이 변경됐어요. 다시 로그인해주세요");
-   storeName=r.storeName().trim();if(storeName.isEmpty()||storeName.length()>50)throw new ApiException(HttpStatus.BAD_REQUEST,"매장 이름은 1~50자로 입력해주세요");
-  }
-  account.updateProfile(name,birth);if(store!=null)store.rename(storeName);return views.of(account);
+  account.updateProfile(name,birth);return views.of(account);
  }
 }
